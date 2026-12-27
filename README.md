@@ -2,40 +2,31 @@
 
 # 🐼 雨中的研发日志 · YuzhonBlog
 
-**个人博客与内容创作平台：文章创作 · 作品集展示 · 动态时间线 · 相册图库 · 音乐电台 · AI 智能助手 · 多语言与主题切换 · 分享卡片**
+用 Spring Boot 和 Vue 搭建的个人博客，记录开发笔记、作品、照片和玩过的游戏。
 
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.0-brightgreen)
 ![Java](https://img.shields.io/badge/Java-17-orange)
-![Spring Data JPA](https://img.shields.io/badge/JPA-Hibernate-59666C)
 ![Vue](https://img.shields.io/badge/Vue%203-4FC08D)
 ![Vite](https://img.shields.io/badge/Vite-6.4-646CFF)
-![Element Plus](https://img.shields.io/badge/Element%20Plus-2.14-409EFF)
 ![MySQL](https://img.shields.io/badge/MySQL-8.0-blue)
-![JWT](https://img.shields.io/badge/Auth-JWT-black)
-![AI](https://img.shields.io/badge/AI-OpenAI%20Compatible-purple)
-![ECharts](https://img.shields.io/badge/ECharts-6-AA344D)
-![Pinia](https://img.shields.io/badge/Pinia-3-FFD859)
-![Spring Security](https://img.shields.io/badge/Spring%20Security-7.1-green)
-![CI](https://github.com/YZzy2006/YuzhongBlog/actions/workflows/ci.yml/badge.svg)
 
-**从文章的发布分享，到作品集的展示、动态的记录、相册与音乐的收藏，再到 AI 助手的智能问答与写作——一个前后端分离、功能完整的现代化个人博客。**
+[访问博客](https://shunjumc.cn/) · [备用站点](https://rainmeet.cn/) · [浏览新版截图](#十二界面预览) · [本地运行](#七快速运行指南) · [订阅文章](https://shunjumc.cn/api/rss)
 
-🔗 在线演示：[https://shunjumc.cn](https://shunjumc.cn) · 📦 开源仓库：[GitHub](https://github.com/YZzy2006/YuzhongBlog)
+[![雨中的研发日志首页，背景画廊下方是最新文章和作品](docs/screenshots/home.jpg)](https://shunjumc.cn/)
 
 </div>
 
----
+## 2026.12.27 · 新版导览
 
-## ✨ 功能亮点
+| 从这里开始 | 可以试试 |
+| --- | --- |
+| [文章](https://shunjumc.cn/articles) | 从摊开的书里选一篇文章，切换经典、书页、杂志三种版式。开启专注阅读后可以收起周边控件，下次从文章列表继续读。 |
+| [音乐](https://shunjumc.cn/music) | 在唱机旁切换歌词、播放列表和视频，或进入沉浸模式。离开音乐页后，底栏播放器可以继续控制播放。 |
+| [游戏库](https://shunjumc.cn/game-library) | 点击两侧悬浮封面，桌面显示器会跟着切换游戏。手机上可左右滑动，列表支持按名称、来源和游玩状态筛选。 |
+| [雨夜专注室](https://shunjumc.cn/#desk) | 首页的小电脑显示当前时间和服务器运行时长，也能切换到专注倒计时。键盘旁的猫咪藏着游戏室。 |
+| [关于](https://shunjumc.cn/about) | 从雨夜工作室打开个人名片，查看博客介绍、技术栈和联系入口。 |
 
-| | | |
-|---|---|---|
-| ✍️ **文章创作** | 🎨 **作品集展示** | 📅 **动态时间线** |
-| Markdown 编辑器 · 分类标签 · 多语言 · SEO 分享卡片 | 项目卡片 · 封面图 · 技术栈 · 截图画廊 | 短记录 · 心情 · 图片 · 时间轴 |
-| 📷 **相册图库** | 🎵 **音乐电台** | 🤖 **AI 智能助手** |
-| 云相册 · OSS 存储 · 相册管理 | Bilibili 集成 · 歌词滚动 · 封面 | 多提供商 SSE 流式 · 写作/翻译/分析 |
-| 🌙 **主题与多语言** | 🛡️ **安全体系** | 🌌 **互动体验** |
-| 自动暗色 · i18n 中英 | JWT · 限流 · 敏感词 · AES 加密 · 内容审核 | 星空宇宙 · 宠物 · 在线游戏 |
+> **想玩一局？** 点首页小电脑旁的橘猫，选择「云端冲线」。角色会自动向前跑，用方向键左右移动，按空格跳过横杆和缺口。手机可用屏幕按钮操作。游戏室也保留了「雨池锦鲤」和[旧博客的九款小游戏](https://shunjumc.cn/games)。
 
 ---
 
@@ -45,7 +36,7 @@
 - [二、系统架构](#二系统架构)
 - [三、核心功能模块](#三核心功能模块)
 - [四、关键技术点与难点解决](#四关键技术点与难点解决)
-- [五、数据模型设计](#五数据模型设计24-个实体)
+- [五、数据模型设计](#五数据模型设计)
 - [六、工程结构一览](#六工程结构一览)
 - [七、快速运行指南](#七快速运行指南)
 - [八、环境变量配置](#八环境变量配置)
@@ -58,14 +49,7 @@
 
 ## 一、项目背景
 
-写博客不只是记录，更是一个持续打磨技术的过程。从最初的单页展示，逐步迭代成**集内容创作、作品集、动态、相册、音乐、AI 于一体**的完整平台。
-
-本项目以"一个人也要做好内容平台"为理念，围绕**创作 → 展示 → 互动 → 沉淀**的闭环展开：
-
-- ✍️ 写文章、发动态、收录作品集 → 内容沉淀
-- 🎨 相册、音乐、主题、多语言 → 体验打磨
-- 🤖 AI 助手、智能搜索、语义问答 → 智能增强
-- 🔗 分享卡片、社交链接、留言互动 → 对外传播
+雨中的研发日志把技术文章、项目演示和日常记录放在一起。读者可以按月份翻归档，用关键词搜索，或者从首页随机打开一篇文章。站长在同一个后台发布内容、维护歌单与游戏库、管理订阅和查看访问情况。
 
 ---
 
@@ -101,10 +85,10 @@ graph TB
         A["/api 与 /admin 请求反代到后端"]
     end
     subgraph Backend["后端 Spring Boot :8080"]
-        C[Controller 层 · 38个 / 169个映射方法]
+        C[Controller 层 · 公开与管理接口]
         S[Service 层 · 业务与事务]
         R[Repository 层 · Spring Data JPA]
-        E[Entity 层 · 24实体]
+        E[Entity 层 · JPA 实体]
         F[SpaNavigationFilter 注入 OG 分享卡片]
         X[Security 4条FilterChain / 限流 / 敏感词 / 全局异常]
     end
@@ -135,9 +119,9 @@ Controller（接口层） → Service（业务层） → Repository（数据访�
    Security 过滤器链 / 限流 / 敏感词过滤 / 内容审核 / 全局异常 / OG 注入
 ```
 
-- **Controller 层**：38 个 REST 控制器（公开端 + 管理端）、169 个 HTTP 映射方法，普通 JSON 接口使用 `ApiResponse`，另有 SSE 流、文件与媒体响应
-- **Service 层**：核心业务逻辑与事务边界（`@Transactional`），36 个 Service 类
-- **Repository 层**：Spring Data JPA，24 个 Repository，复杂查询用 JPQL + `@EntityGraph`
+- **Controller 层**提供公开与管理接口，普通 JSON 接口使用 `ApiResponse`，另有 SSE 流、订阅源、文件与媒体响应。
+- **Service 层**处理业务逻辑与事务，负责发布文章、同步游戏、发送订阅邮件等任务。
+- **Repository 层**通过 Spring Data JPA 读写数据，复杂查询使用 JPQL 和 `@EntityGraph`。
 - **横切关注点**：JWT 无状态认证、登录 / AI / 通用三级限流、敏感词过滤、AI 内容审核、AES-256-GCM 加解密、文件上传 magic-byte 校验、SSRF 防护、全局异常处理
 
 ### 4. 前后端分离部署
@@ -148,7 +132,10 @@ Controller（接口层） → Service（业务层） → Repository（数据访�
 
 ## 三、核心功能模块
 
-### 1️⃣ 文章创作系统
+### 1️⃣ 文章创作与阅读
+
+- 支持阅读进度、目录、断点续读和专注计时。切换版式后，浏览器会记住阅读偏好。
+- [Atom 订阅源](https://shunjumc.cn/api/rss)可直接加入 RSS 阅读器。站长也可以配置邮件推送，管理订阅者。
 
 - Markdown 编辑器（md-editor-v3）+ 实时预览 + 图片上传
 - 分类 / 标签 / 置顶 / 发布时间管理，标题 / 摘要 / Markdown 正文关键词检索
@@ -172,7 +159,10 @@ Controller（接口层） → Service（业务层） → Repository（数据访�
 - 云相册：封面 + 多图，OSS 云端存储
 - 相册管理（后台）、图片灯箱浏览、懒加载
 
-### 5️⃣ 音乐电台
+### 5️⃣ 音乐电台与游戏库
+
+- 音乐页提供独立的视频放映区、可搜索的播放列表和沉浸模式。底栏支持进度拖动、循环与随机播放。
+- 游戏库合并手动录入和 Steam 同步的收藏，展示封面、游玩时长与状态。可按名称检索，也可让 AI 把自然语言转换为筛选条件。
 
 - **Bilibili 集成**：视频号点歌，音乐列表 + 歌词滚动
 - 封面自动裁切、自定义歌曲封面覆盖、本地歌单管理
@@ -195,7 +185,7 @@ Controller（接口层） → Service（业务层） → Repository（数据访�
 
 ### 8️⃣ 管理后台
 
-- 运营看板（ECharts 仪表盘）：文章 / 访问 / 互动统计
+- 运营看板展示文章、访问和互动统计。管理员还能按日期、IP 和访问路径查看请求记录。
 - 内容管理：文章、分类、标签、作品集、动态、相册、公告、友链、留言
 - 系统管理：站点设置、AI 配置、OSS 配置、天气配置、用户与角色权限（RBAC）
 - 运维能力：SQL 一键备份恢复、登录日志、内容审核记录
@@ -213,6 +203,12 @@ Controller（接口层） → Service（业务层） → Repository（数据访�
 ---
 
 ## 四、关键技术点与难点解决
+
+### 页面加载与外部资源
+
+- 首页先显示时钟，点击猫咪时再加载游戏室。「云端冲线」和「雨池锦鲤」分别按需加载，普通阅读无需先下载 3D 游戏模块。
+- 游戏库从数据库读取已同步的条目。开启封面缓存后，后台将 Steam 封面保存到对象存储，手动设置的封面优先显示。
+- `/api/site/uptime` 读取 Linux 的 `/proc/uptime`。博客服务重启后，主机运行时长仍会延续。
 
 ### 1. SPA 分享卡片（OG 注入）
 
@@ -248,7 +244,7 @@ Controller（接口层） → Service（业务层） → Repository（数据访�
 
 ---
 
-## 五、数据模型设计（24 个实体）
+## 五、数据模型设计
 
 | 域 | 表 / 实体 | 职责 |
 |----|-----------|------|
@@ -256,8 +252,10 @@ Controller（接口层） → Service（业务层） → Repository（数据访�
 | 媒体与音乐 (4) | `photo` / `photo_album` / `music_custom_song` / `song_cover_override` | 相册照片、音乐歌单、封面覆盖 |
 | 用户与权限 (3) | `admin_user` / `user_permission` / `phone_binding` | 管理员、RBAC 权限、手机绑定 |
 | 系统与配置 (5) | `site_setting` / `ai_config` / `weather_config` / `login_log` / `backup_record` | 站点 KV 配置、AI 模型、天气、登录日志、备份 |
+| 游戏库 (2) | `game_library_entry` / `steam_library_config` | 手动游戏、Steam 条目与同步配置 |
+| 订阅与访问 (2) | `subscriber` / `access_log` | 邮件订阅与访问记录 |
 
-**核心数据关系（含业务 ID 关联）：**
+**核心数据关系（含业务 ID 关联）**
 
 ```
 Category 1──N Article N──M Tag（article_tag）
@@ -267,7 +265,7 @@ Article / Project / Announcement 1──N ContentReview（content_type + content
 SiteSetting：每行保存一个唯一 setting_key 及对应 setting_value
 ```
 
-> 📐 24 个 JPA 实体包含显式关联实体 `ArticleTag`；相册照片、用户权限、内容审核等通过业务 ID 关联，不全部声明为 JPA 关系。
+> 📐 28 个 JPA 实体包含显式关联实体 `ArticleTag`；相册照片、用户权限、内容审核等通过业务 ID 关联，不全部声明为 JPA 关系。
 
 ---
 
@@ -276,10 +274,10 @@ SiteSetting：每行保存一个唯一 setting_key 及对应 setting_value
 ```
 YuzhonBlog
 ├── src/main/java/com/ticketingsystem/yuzhonblog/
-│   ├── controller/      # 38 个 REST 控制器（公开端 + admin/ 管理端）
-│   ├── service/         # 36 个 Service 类（业务逻辑与事务）
-│   ├── repository/      # 24 个 JPA Repository + ArticleRepository 自定义查询接口与实现
-│   ├── entity/          # 24 个 JPA 实体（继承 BaseEntity）
+│   ├── controller/      # REST 控制器（公开端 + admin/ 管理端）
+│   ├── service/         # Service 类（业务逻辑与事务）
+│   ├── repository/      # JPA Repository + ArticleRepository 自定义查询接口与实现
+│   ├── entity/          # JPA 实体
 │   ├── dto/             # 请求 / 响应 DTO
 │   ├── common/          # ApiResponse / ErrorCode / BusinessException / BaseEntity
 │   ├── config/          # Security / SpaNavigation / Web / 数据初始化
@@ -290,7 +288,7 @@ YuzhonBlog
 │   ├── application*.properties   # dev / prod 环境配置
 │   ├── db/schema.sql             # 基础表与 admin 占位密码种子，需手动导入
 │   └── static/                   # 前端构建产物（部署生成，不入库）
-├── frontend/            # Vue 3 SPA（17 公开视图 + 22 管理端视图）
+├── frontend/            # Vue 3 SPA（公开页面和管理后台）
 │   ├── src/views/       # 公开端视图 + views/admin/ 管理端
 │   ├── src/components/  # 组件库（AI 助手、音乐播放器、星空等）
 │   ├── src/stores/      # Pinia 状态（auth 等）
@@ -313,13 +311,15 @@ JDK 17+ · Maven 3.6.3+ · MySQL 8.0+ · Node.js 22.12+（前端开发与构建�
 以下终端示例使用 Bash / Git Bash，在仓库根目录执行；Windows PowerShell 请使用 `$env:变量名 = '值'` 设置环境变量。
 
 ```bash
-git clone https://github.com/YZzy2006/YuzhongBlog.git
+git clone --branch release/2026.12.27-r2 https://github.com/YZzy2006/YuzhongBlog.git
 cd YuzhongBlog
 
 mysql -u root -p < src/main/resources/db/schema.sql
 ```
 
 > ⚠️ `schema.sql` 创建默认数据库、基础表及带占位密码的 `admin` 记录。`dev` / `prod` 均设置 `spring.sql.init.mode=never`，不会自动导入脚本；开发环境的 JPA `ddl-auto=update` 在启动时补齐其余实体表，`DataInitializer` 只替换已有管理员记录的占位密码，不创建账号。请仅对新库执行初始化脚本。
+
+已有数据库升级时，先备份并核对表结构。仓库提供[访问记录](docs/migrations/20261030-access-log.sql)和[游戏库](docs/migrations/20261030-game-library.sql)的增量脚本。请按缺失的表选择脚本，勿向已有业务库重复导入初始化数据。
 
 ### 2. 配置环境变量
 
@@ -419,6 +419,10 @@ location @backend {
 | `SPRING_DATASOURCE_URL` | ❌ | 按 profile 配置 | 可覆盖完整 JDBC URL；开发环境的 `DB_HOST` / `DB_PORT` / `DB_NAME` 不参与 URL 拼接 |
 | `OSS_ACCESS_KEY_ID` | ❌ | — | 阿里云 OSS AccessKeyId |
 | `OSS_ACCESS_KEY_SECRET` | ❌ | — | 阿里云 OSS AccessKeySecret |
+| `SITE_URL` | ❌ | 空 | 站点公开地址，用于订阅链接 |
+| `STEAM_WEB_API_KEY` | ❌ | 空 | Steam 同步密钥，环境变量优先于后台配置 |
+| `STEAM_LIBRARY_WORKER_ENABLED` | ❌ | true | 是否启用 Steam 同步任务 |
+| `ACCESS_LOG_ENABLED` | ❌ | true | 是否采集访问记录 |
 | `CORS_ORIGINS` | ✅(prod) | https://yourdomain.com | 生产需改为实际站点来源，多个来源用逗号分隔 |
 | `APP_SPA_INDEXPATH` | ✅(prod) | /www/wwwroot/shunjumc.cn/index.html | 对应 `app.spa.index-path`，需改为部署后实际的 index.html 绝对路径 |
 
@@ -485,51 +489,36 @@ location @backend {
 
 ## 十二、界面预览
 
-<details open>
-<summary>👆 点击展开 · 界面截图</summary>
+以下画面来自 [shunjumc.cn](https://shunjumc.cn/)。点击截图可查看大图，点击栏目名可打开对应页面。
 
-<div align="center">
+### 文章与阅读
 
-**展示图 1**
+| [文章书架](https://shunjumc.cn/articles) | [杂志版阅读](https://shunjumc.cn/articles/spring-boot-jwt-auth) |
+| --- | --- |
+| ![雨夜书桌上的文章推荐与搜索栏](docs/screenshots/articles.jpg) | ![杂志版文章的封面、目录和正文](docs/screenshots/magazine.jpg) |
 
-![展示图 1](docs/screenshots/01.png)
+### 音乐与游戏
 
-**展示图 2**
+| [音乐播放列表](https://shunjumc.cn/music) | [游戏收藏](https://shunjumc.cn/game-library) |
+| --- | --- |
+| ![唱机、播放控制和可搜索的歌单](docs/screenshots/playlist.jpg) | ![三张悬浮封面与桌面大屏联动](docs/screenshots/game-library.jpg) |
 
-![展示图 2](docs/screenshots/02.png)
+### 首页彩蛋
 
-**展示图 3**
+| [雨夜专注室](https://shunjumc.cn/#desk) | 云端冲线 |
+| --- | --- |
+| ![时钟、服务器运行时长和键盘旁的橘猫](docs/screenshots/desk.png) | ![云端冲线起跑区，五名兔耳选手准备出发](docs/screenshots/sprint.jpg) |
 
-![展示图 3](docs/screenshots/03.png)
+### 作品与日常
 
-**展示图 4**
+| [作品集](https://shunjumc.cn/projects) | [光影画廊](https://shunjumc.cn/photowall) |
+| --- | --- |
+| ![作品集的项目预览与技术栈](docs/screenshots/projects.jpg) | ![相机与胶片式相册预览](docs/screenshots/photowall.jpg) |
+| **[归档](https://shunjumc.cn/archive)** | **[关于](https://shunjumc.cn/about)** |
+| ![按月选择的列车时间轴和文章日历](docs/screenshots/archive.jpg) | ![雨夜工作室、个人名片入口与技术栈](docs/screenshots/about.jpg) |
 
-![展示图 4](docs/screenshots/04.png)
+### 手机端
 
-**展示图 5**
-
-![展示图 5](docs/screenshots/05.png)
-
-**展示图 6**
-
-![展示图 6](docs/screenshots/06.png)
-
-**展示图 7**
-
-![展示图 7](docs/screenshots/07.png)
-
-**展示图 8**
-
-![展示图 8](docs/screenshots/08.png)
-
-**展示图 9**
-
-![展示图 9](docs/screenshots/09.png)
-
-**展示图 10**
-
-![展示图 10](docs/screenshots/10.png)
-
-</div>
-
-</details>
+| 杂志版阅读 | 滑动切换游戏 | 云端冲线触控 |
+| --- | --- | --- |
+| ![手机端的文章封面与版式选择](docs/screenshots/mobile-reading.jpg) | ![手机端将游戏封面放到显示器下方](docs/screenshots/mobile-game.jpg) | ![手机端的左右移动与跳跃按钮](docs/screenshots/mobile-race.jpg) |
