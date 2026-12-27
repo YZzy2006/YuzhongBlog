@@ -2,8 +2,10 @@
   <div class="photowall-page" :class="{ 'is-night': isNight }">
     <!-- Header -->
     <div class="pw-header">
-      <h1 class="pw-title">{{ $t('photowall.title') }}</h1>
-      <p class="pw-subtitle">{{ $t('photowall.desc') }}</p>
+      <SectionShowcase v-if="!currentAlbum" scene="film" :title="$t('photowall.title')" :items="highlights"
+        @open="item => openAlbum(item.album)">
+        <p>{{ $t('photowall.desc') }}</p>
+      </SectionShowcase>
 
       <!-- Search -->
       <div class="pw-search-row">
@@ -65,7 +67,8 @@
           <div v-for="(photo, index) in matchedPhotos" :key="photo.id + '-search'" class="photo-item"
             :style="{ animationDelay: (index * 50) + 'ms' }"
             @click="openAlbumById(photo.albumId)">
-            <img :src="ossImg(photo.url)" :alt="photo.caption || ''" loading="lazy" />
+            <img v-if="!broken.has(photo.url)" :src="ossImg(photo.url)" :alt="photo.caption || ''" loading="lazy" @error="broken.add(photo.url)" />
+            <span v-else class="unavailable">{{ $t('photowall.unavailable') }}</span>
             <div class="photo-overlay">
               <span class="photo-overlay__album">{{ photo.albumName }}</span>
               <p v-if="photo.caption" class="photo-overlay__caption">{{ photo.caption }}</p>
@@ -85,25 +88,27 @@
 
       <!-- Result count -->
       <div v-if="!loading && filteredAlbums.length > 0" class="pw-result-count">
-        {{ filteredAlbums.length }} {{ $t('photowall.photos') }}
+        {{ $t('photowall.albumCount', { count: filteredAlbums.length }) }}
       </div>
 
       <!-- Albums -->
-      <div v-if="paginatedAlbums.length > 0" class="albums-grid">
-        <div v-for="album in paginatedAlbums" :key="album.id" class="album-card"
+      <DisplaySwitch v-if="paginatedAlbums.length>1" v-model="display" :options="['reel','cards']" />
+      <AlbumReel v-if="paginatedAlbums.length>1 && display==='reel'" :albums="paginatedAlbums" :art="albumArt" @open="openAlbum"/>
+      <div v-else-if="paginatedAlbums.length > 0" class="albums-grid">
+        <div v-for="album in paginatedAlbums" :key="album.id" class="album-card" tabindex="0" role="button" @keydown.enter="openAlbum(album)" @keydown.space.prevent="openAlbum(album)"
           @click="openAlbum(album)">
           <!-- Stacked polaroid effect -->
           <div class="album-stack">
             <div class="album-stack__layer album-stack__back">
-              <img v-if="album.photos && album.photos[2]" :src="ossImg(album.photos[2].url)" alt="" loading="lazy" />
+              <img v-if="album.photos && album.photos[2]" :src="ossImg(album.photos[2].url)" alt="" loading="lazy" @error="$event.target.hidden = true" />
               <div v-else class="album-stack__placeholder"></div>
             </div>
             <div class="album-stack__layer album-stack__mid">
-              <img v-if="album.photos && album.photos[1]" :src="ossImg(album.photos[1].url)" alt="" loading="lazy" />
+              <img v-if="album.photos && album.photos[1]" :src="ossImg(album.photos[1].url)" alt="" loading="lazy" @error="$event.target.hidden = true" />
               <div v-else class="album-stack__placeholder"></div>
             </div>
             <div class="album-stack__layer album-stack__front">
-              <img :src="ossImg(album.coverUrl) || defaultCover" :alt="album.name" loading="lazy" />
+              <ArticleCover :custom="album.coverUrl || album.photos?.[0]?.url" :preset="albumArt[album.id % albumArt.length]" />
               <div class="album-stack__overlay">
                 <span class="album-stack__overlay-count">{{ album.photoCount || 0 }} {{ $t('photowall.photos') }}</span>
                 <span class="album-stack__overlay-hint">{{ $t('photowall.clickToOpen') }}</span>
@@ -127,7 +132,7 @@
         <button class="pw-page-btn" :disabled="currentAlbumPage >= totalAlbumPages" @click="currentAlbumPage++">{{ $t('photowall.next') }}</button>
       </div>
 
-      <!-- Empty state -->
+      <ResourceError v-else-if="albumError" :message="$t('photowall.unavailable')" @retry="fetchAlbums" />
       <div v-else-if="!loading && paginatedAlbums.length === 0" class="empty-state">
         <svg class="empty-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
           <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>
@@ -149,7 +154,8 @@
         <span class="photos-header__date">{{ formatDate(currentAlbum.createdAt) }}</span>
       </div>
 
-      <div class="album-detail-header">
+      <div class="album-detail-header story-heading">
+        <ArticleCover :custom="currentAlbum.coverUrl || photos[0]?.url" :preset="albumArt[currentAlbum.id % albumArt.length]" />
         <h2 class="album-detail-title">{{ currentAlbum.name }}</h2>
         <p v-if="currentAlbum.description" class="album-detail-desc">{{ currentAlbum.description }}</p>
         <span class="album-detail-count">
@@ -157,6 +163,9 @@
         </span>
       </div>
 
+      <button class="retry-images" v-if="photos.some(photo=>broken.has(photo.url))" @click="broken.clear()">
+        {{ $t('gallery.unavailable') }} · {{ $t('gallery.retryImages') }}
+      </button>
       <!-- Loading -->
       <div v-if="photosLoading" class="photos-masonry">
         <div v-for="i in 8" :key="i" class="photo-item skeleton">
@@ -164,12 +173,15 @@
         </div>
       </div>
 
+      <ResourceError v-else-if="photoError" :message="$t('photowall.unavailable')" @retry="openAlbum(currentAlbum)" />
       <!-- Masonry photos -->
       <div v-else-if="photos.length > 0" class="photos-masonry">
-        <div v-for="(photo, index) in photos" :key="photo.id" class="photo-item"
+        <div v-for="(photo, index) in photos" :key="photo.id" class="photo-item" v-show="!broken.has(photo.url)"
           :style="{ animationDelay: (index * 50) + 'ms' }"
+          role="button" tabindex="0" @keydown.enter="openLightbox(index)" @keydown.space.prevent="openLightbox(index)"
           @click="openLightbox(index)">
-          <img :src="ossImg(photo.url)" :alt="photo.caption || ''" loading="lazy" />
+          <img v-if="!broken.has(photo.url)" :src="ossImg(photo.url)" :alt="photo.caption || ''" loading="lazy" @error="broken.add(photo.url)" />
+            <span v-else class="unavailable">{{ $t('photowall.unavailable') }}</span>
           <div class="photo-overlay">
             <p v-if="photo.caption" class="photo-overlay__caption">{{ photo.caption }}</p>
           </div>
@@ -184,27 +196,36 @@
     <!-- Lightbox -->
     <Teleport to="body">
       <Transition name="lightbox">
-        <div v-if="lightboxOpen" class="lightbox" @click.self="closeLightbox">
-          <button class="lightbox-close" @click="closeLightbox">
+        <div v-if="lightboxOpen" class="lightbox" role="dialog" aria-modal="true" :aria-label="currentAlbum?.name" @click.self="closeLightbox"
+          @touchstart.passive="touchX=$event.touches[0].clientX" @touchend.passive="swipePhoto">
+          <div class="exposure" aria-live="polite">{{ lightboxIndex+1 }} / {{ photos.length }}</div>
+          <nav class="film-strip" v-if="photos.length > 1" :aria-label="currentAlbum?.name">
+            <button v-for="i in frameNumbers" :key="i" :aria-label="photos[i].caption || String(i+1)" :aria-current="i === lightboxIndex" @click="lightboxIndex=i">
+              <img v-if="!broken.has(photos[i].url)" :src="ossImg(photos[i].url)" alt="" @error="broken.add(photos[i].url)">
+              <span v-else>{{ i+1 }}</span>
+            </button>
+          </nav>
+          <button class="lightbox-close" :aria-label="$t('common.close')" @click="closeLightbox">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
             </svg>
           </button>
 
-          <button v-if="photos.length > 1" class="lightbox-prev" @click.stop="prevPhoto">
+          <button v-if="photos.length > 1" class="lightbox-prev" :aria-label="$t('photowall.prev')" @click.stop="prevPhoto">
             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="15 18 9 12 15 6"/>
             </svg>
           </button>
 
           <div class="lightbox-content" @click.stop>
-            <img :src="photos[lightboxIndex]?.url" :alt="photos[lightboxIndex]?.caption || ''" />
+            <img :key="photos[lightboxIndex]?.url" v-if="!broken.has(photos[lightboxIndex]?.url)" :src="photos[lightboxIndex]?.url" :alt="photos[lightboxIndex]?.caption || ''" @error="broken.add(photos[lightboxIndex]?.url)" />
+            <button v-else class="unavailable" @click="broken.delete(photos[lightboxIndex]?.url)">{{ $t('photowall.unavailable') }} · {{ $t('common.retry') }}</button>
             <div v-if="photos[lightboxIndex]?.caption" class="lightbox-caption">
               {{ photos[lightboxIndex].caption }}
             </div>
           </div>
 
-          <button v-if="photos.length > 1" class="lightbox-next" @click.stop="nextPhoto">
+          <button v-if="photos.length > 1" class="lightbox-next" :aria-label="$t('photowall.next')" @click.stop="nextPhoto">
             <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="9 18 15 12 9 6"/>
             </svg>
@@ -216,21 +237,39 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import DisplaySwitch from '../components/DisplaySwitch.vue'
+import AlbumReel from '../components/AlbumReel.vue'
+import SectionShowcase from '../components/SectionShowcase.vue'
+import { inject, onActivated, onDeactivated, ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
 import DatePicker from '../components/DatePicker.vue'
+import { choicesFor } from '../utils/articleCovers'
+import ArticleCover from '../components/ArticleCover.vue'
+import ResourceError from '../components/ResourceError.vue'
 import { ossImg } from '../utils/oss'
 
 const { t } = useI18n()
+const display = ref('reel')
+const route = useRoute()
+const router = useRouter()
 
-const defaultCover = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%22400%22 height=%22300%22%3E%3Crect fill=%22%23e2e8f0%22 width=%22400%22 height=%22300%22/%3E%3Ctext fill=%22%2394a3b8%22 font-family=%22sans-serif%22 font-size=%2220%22 x=%2250%25%22 y=%2250%25%22 dominant-baseline=%22middle%22 text-anchor=%22middle%22%3ENo Cover%3C/text%3E%3C/svg%3E'
+
+const albumArt = [...choicesFor('seasons'), ...choicesFor('weather'), ...choicesFor('fantasy')]
+const albumError = ref(false)
+const photoError = ref(false)
+const broken = ref(new Set())
 
 // State
-const isNight = ref(document.body.classList.contains('body-night'))
+const isNight = inject('journalNight', ref(false))
 const loading = ref(true)
 const photosLoading = ref(false)
 const albums = ref([])
+const highlights = computed(() => paginatedAlbums.value.map(album => ({
+  id:album.id, label:album.name, src:album.coverUrl || album.photos?.[0]?.url,
+  art:albumArt[album.id % albumArt.length], album
+})))
 const photos = ref([])
 const currentAlbum = ref(null)
 const searchQuery = ref('')
@@ -239,6 +278,17 @@ const searchFocused = ref(false)
 const isTransitioning = ref(false)
 const lightboxOpen = ref(false)
 const lightboxIndex = ref(0)
+const frameNumbers = computed(() => {
+  const count = Math.min(5, photos.value.length)
+  const start = Math.max(0, Math.min(photos.value.length - count, lightboxIndex.value - 2))
+  return Array.from({ length: count }, (_, i) => start + i)
+})
+let touchX = 0
+function swipePhoto(e) {
+  if (e.changedTouches.length !== 1 || photos.value.length < 2) return
+  const delta = e.changedTouches[0].clientX - touchX
+  if (Math.abs(delta) > 54) delta > 0 ? prevPhoto() : nextPhoto()
+}
 let searchTimer = null
 
 // AI search + filter + pagination
@@ -312,8 +362,15 @@ const matchedPhotos = computed(() => {
   return results
 })
 
+watch(() => [route.name, route.query.album, albums.value], ([name, id]) => {
+  if (name !== 'PhotoWall') return
+  if (id && String(currentAlbum.value?.id) !== id) openAlbumById(Number(id))
+  if (!id && currentAlbum.value) closeAlbum()
+})
+
 // Fetch albums
 async function fetchAlbums() {
+  albumError.value = false
   loading.value = true
   try {
     const data = await request.get('/api/photowall/albums', {
@@ -321,7 +378,7 @@ async function fetchAlbums() {
     })
     albums.value = data.content || []
   } catch (e) {
-    console.error('Failed to fetch albums:', e)
+    albumError.value = true
   } finally {
     loading.value = false
   }
@@ -330,15 +387,19 @@ async function fetchAlbums() {
 // Open album detail
 async function openAlbum(album) {
   currentAlbum.value = album
+  window.scrollTo({ top: 0, behavior: 'instant' })
+  photoError.value = false
+  photos.value = []
   photosLoading.value = true
   try {
     const data = await request.get(`/api/photowall/albums/${album.id}`)
+    if (currentAlbum.value?.id !== album.id) return
     photos.value = data.photos || []
     currentAlbum.value = { ...album, ...data }
   } catch (e) {
-    console.error('Failed to fetch album detail:', e)
+    if (currentAlbum.value?.id === album.id) photoError.value = true
   } finally {
-    photosLoading.value = false
+    if (currentAlbum.value?.id === album.id) photosLoading.value = false
   }
 }
 
@@ -349,6 +410,8 @@ function openAlbumById(albumId) {
 }
 
 function closeAlbum() {
+  if (lightboxOpen.value) closeLightbox()
+  if (route.query.album) router.replace({ path: '/photowall' })
   currentAlbum.value = null
   photos.value = []
 }
@@ -459,36 +522,37 @@ function formatDate(dateStr) {
   return dateStr.substring(0, 7).replace('-', '.')
 }
 
-let nightObserver = null
 
 onMounted(() => {
   fetchAlbums()
-  document.addEventListener('keydown', handleKeydown)
-  nightObserver = new MutationObserver(() => {
-    isNight.value = document.body.classList.contains('body-night')
-  })
-  nightObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] })
 })
 
-onUnmounted(() => {
+onActivated(() => document.addEventListener('keydown', handleKeydown))
+onDeactivated(() => {
   document.removeEventListener('keydown', handleKeydown)
-  document.body.style.overflow = ''
+  if (lightboxOpen.value) closeLightbox()
+})
+onUnmounted(() => {
   clearTimeout(searchTimer)
-  if (nightObserver) { nightObserver.disconnect(); nightObserver = null }
 })
 </script>
 
 <style scoped>
+.album-stack__layer .article-cover { width:100%; height:100% }
+.album-card:focus-visible { outline:2px solid var(--tint); outline-offset:6px }
+.unavailable { display:grid; place-items:center; width:100%; min-width:140px; min-height:140px; background:#163847; color:#cae0e9; font-size:13px; border:none; border-radius:14px }
+button.unavailable { cursor:pointer; padding:20px }
+
 .photowall-page {
   max-width: 1200px;
   margin: 0 auto;
-  padding: 20px 16px 80px;
+  padding: 0 0 50px;
 }
 
 /* ========== Header ========== */
 .pw-header {
   text-align: center;
-  padding: 40px 0 32px;
+  padding: 0 0 20px;
 }
 
 .pw-title {
@@ -654,9 +718,18 @@ onUnmounted(() => {
   z-index: 2;
 }
 
-.album-stack__front {
-  z-index: 3;
-  position: relative;
+.album-stack__front { z-index:3 }
+.album-stack__layer { background:var(--surface) }
+.album-stack__layer .article-cover { aspect-ratio:auto }
+@media(max-width:768px) {
+  .albums-section .albums-grid { padding-inline:12px }
+  .album-stack .album-stack__back { transform:rotate(3deg) translate(6px,4px) }
+  .album-stack .album-stack__mid { transform:rotate(-3deg) translate(-6px,-4px) }
+  .pw-search-row .pw-search { flex:1; min-width:0 }
+  .pw-search-row .pw-search input { min-width:0 }
+}
+@media(prefers-reduced-motion:reduce) {
+  .album-card .album-stack__layer { transition:none }
 }
 
 .album-card:hover .album-stack__back {

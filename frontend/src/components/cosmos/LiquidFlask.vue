@@ -6,6 +6,7 @@
     :style="flaskStyle"
     @mouseenter="onEnter"
     @mouseleave="onLeave"
+    @transitionend.self="isHovered && schedulePosition()"
     @click="$emit('click', item)"
   >
     <!-- Cork -->
@@ -109,26 +110,27 @@ function updateTooltipPos() {
   }
 }
 
-function trackPosition() {
-  updateTooltipPos()
-  if (isHovered.value) rafId = requestAnimationFrame(trackPosition)
+function schedulePosition() {
+  if (!rafId) rafId = requestAnimationFrame(() => {
+    rafId = null
+    if (isHovered.value) updateTooltipPos()
+  })
 }
 
 function onEnter() {
   isHovered.value = true
-  nextTick(() => {
-    updateTooltipPos()
-    rafId = requestAnimationFrame(trackPosition)
-  })
+  nextTick(schedulePosition)
+  window.addEventListener('scroll', schedulePosition, true)
+  window.addEventListener('resize', schedulePosition)
 }
 function onLeave() {
   isHovered.value = false
-  if (rafId) { cancelAnimationFrame(rafId); rafId = null }
+  window.removeEventListener('scroll', schedulePosition, true)
+  window.removeEventListener('resize', schedulePosition)
+  if (rafId) cancelAnimationFrame(rafId)
+  rafId = null
 }
-
-onUnmounted(() => {
-  if (rafId) { cancelAnimationFrame(rafId); rafId = null }
-})
+onUnmounted(onLeave)
 
 // Seeded random for consistent per-flask offsets
 function seededRandom(s) {
@@ -311,6 +313,12 @@ const flaskStyle = computed(() => {
 
 @media (max-width: 768px) {
   .flask { width: 48px; min-width: 48px; height: 65px; }
+}
+
+/* The flasks keep their fill and highlights while at rest. */
+.flask:not(.hovered) :is(.wave, .bubble) { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .flask, .flask * { transition: none !important; animation: none !important; }
 }
 </style>
 

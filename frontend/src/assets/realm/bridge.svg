@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="310" viewBox="0 0 960 310">
+<defs>
+ <pattern id="truss" width="91" height="145" patternUnits="userSpaceOnUse"><path d="M0 0l91 145M91 0 0 145M3 0v145" fill="none" stroke="#223239" stroke-width="9"/></pattern>
+ <pattern id="brick" width="38" height="24" patternUnits="userSpaceOnUse"><rect width="38" height="24" fill="#dabc88"/><path d="M0 0H38M0 12H38M0 0V12M19 12V24" fill="none" stroke="#513b2b" stroke-width="2"/></pattern>
+ <g id="post"><path d="M0 309V129H68V309Z" fill="url(#brick)"/><path d="M-6 141H74V158H-6ZM-2 281H70V308H-2Z" fill="#998771"/></g>
+</defs>
+<g fill="none" stroke="#ffeece" stroke-width="26">
+<path d="M15 179Q480 -138 945 179M0 163H960"/>
+</g>
+<g stroke="#252a31" stroke-width="6">
+<path d="M15 170Q480 -137 945 170Z" fill="url(#truss)"/>
+<path d="M15 168Q480 -138 945 168" fill="none" stroke-width="15"/>
+<path d="M0 149H960V310H932Q802 97 650 273H599Q486 91 353 273H302Q150 97 30 310H0Z" fill="url(#brick)"/>
+<use href="#post" x="4"/><use href="#post" x="292"/><use href="#post" x="600"/><use href="#post" x="887"/>
+<path d="M0 149H960V173H0Z" fill="#2d484d"/>
+<path d="M0 159H960" stroke="#e4b369"/>
+</g></svg>

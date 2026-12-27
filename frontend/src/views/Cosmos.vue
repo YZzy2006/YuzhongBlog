@@ -1,331 +1,198 @@
 <template>
-  <div class="cosmos-page" :class="mode">
-    <!-- Loading overlay -->
-    <Transition name="fade">
-      <div v-if="loading" class="cosmos-loading">
-        <div class="cosmos-loading-spinner"></div>
-        <p>{{ $t('cosmos.loading') }}</p>
+  <section class="excursion" :class="{wide,postal,powered,lift,immersive:postal && !fallback && view!=='map'}">
+    <div class="exhibit">
+      <div class="model" ref="viewport" @pointerdown="start" @pointermove="move" @pointerup="end" @pointercancel="end"
+        @keydown.left.prevent="turn(1)" @keydown.right.prevent="turn(-1)" tabindex="0" :aria-label="intro">
+        <img v-if="fallback" :src="poster" class="poster" alt="" />
+        <button v-for="(label,key) in types" :key="key" :ref="el=>assign(key,el)" class="pin"
+          :class="{selected:active===key,lit:stamped(key)}" :aria-pressed="active===key"
+          :aria-label="locationName(key)+' · '+t('nav.'+label)" :title="locationName(key)"
+          v-show="!powered && !lift && !flat && (view==='map'||fallback) && !wide && count(key)>0"
+          @pointerdown.stop @click.stop="pick(key)">
+          <i></i><span>{{ locationName(key) }}</span>
+        </button>
       </div>
-    </Transition>
-
-    <!-- Error state -->
-    <Transition name="fade">
-      <div v-if="loadError" class="cosmos-error">
-        <p>{{ $t('cosmos.loadError') }}</p>
-        <button class="cosmos-retry-btn" @click="retryLoad">{{ $t('cosmos.retry') }}</button>
+      <div class="controls">
+        <template v-if="!fallback">
+          <template v-if="postal">
+            <button v-for="id in ['map','bridge','street']" :key="id" :aria-pressed="view===id" @click="setView(id)">{{ t('realm.'+id) }}</button>
+            <button class="fold" @click="toggleFold">{{ t(flat?'realm.unfold':'realm.fold') }}</button>
+          </template>
+          <template v-else>
+            <button @click="turn(1)" :aria-label="t('realm.left')">↶</button>
+            <button @click="resetView">{{ t('realm.reset') }}</button>
+            <button class="lift" :aria-pressed="lift" @click="toggleLift">{{ t(lift?'realm.fleet':'realm.elevator') }}</button>
+            <button class="boost" :aria-pressed="powered" @click="boost">{{ t(powered?'realm.cruise':'realm.surge') }}</button>
+            <button @click="turn(-1)" :aria-label="t('realm.right')">↷</button>
+          </template>
+          <button @click="action('zoom',.85)" :aria-label="t('realm.zoomIn')">＋</button>
+          <button @click="action('zoom',1.18)" :aria-label="t('realm.zoomOut')">−</button>
+        </template>
+        <button @click="wide=!wide" :aria-pressed="wide">{{ t(wide?'realm.exit':'realm.full') }}</button>
       </div>
-    </Transition>
-
-    <!-- Mode switcher -->
-    <ModeSwitcher v-model="mode" />
-
-    <!-- RPG Panel -->
-    <RPGPanel
-      :level="levelInfo.level"
-      :levelName="levelName"
-      :currentXP="levelInfo.currentXP"
-      :neededXP="levelInfo.neededXP"
-      :percentage="levelInfo.percentage"
-      :badgeCount="profile.badges.length"
-      :stats="stats"
-      :isMobile="isMobile"
-      :todayXP="todayXP"
-      :isCheckedIn="isCheckedIn"
-      :mode="mode"
-      @toggleAchievements="showAchievements = !showAchievements"
-    />
-
-    <!-- Alchemy Lab mode -->
-    <Transition name="mode-slide">
-      <AlchemyLab
-        v-if="mode === 'alchemy' && !loading"
-        key="alchemy"
-        :nodes="nodes"
-        :planets="planets"
-        @selectNode="showContentCard"
-      />
-    </Transition>
-
-    <!-- Starship mode -->
-    <Transition name="mode-slide">
-      <StarshipMode
-        v-if="mode === 'starship' && !loading"
-        key="starship"
-        :nodes="nodes"
-        :planets="planets"
-        @selectNode="showContentCard"
-      />
-    </Transition>
-
-    <!-- Content Card -->
-    <ContentCard
-      :node="selectedNode"
-      @close="selectedNode = null"
-    />
-
-    <!-- Achievement Panel -->
-    <AchievementPanel
-      :visible="showAchievements"
-      :unlocked="profile.badges"
-      :profile="profile"
-      @close="showAchievements = false"
-    />
-  </div>
+    </div>
+    <div class="dock" v-show="!wide">
+      <h1 :class="{en:locale==='en-US'}">{{ t(postal?'realm.paperTitle':'realm.shipTitle') }}<small lang="zh-CN">灵境</small></h1>
+      <p>{{ fallback?t('realm.static'):intro }}</p>
+      <div v-if="postal" class="calendar">
+        <button @click="cycle(-1)" :aria-label="t('lake.prev')">‹</button>
+        <select v-model="month" :aria-label="t('realm.month')">
+          <option value="">{{ t('realm.month') }}</option>
+          <option v-for="m in months" :key="m" :value="m">{{ m }}</option>
+        </select>
+        <button @click="cycle(1)" :aria-label="t('lake.next')">›</button>
+        <button class="compose" @click="$emit('write')">✉ {{ t('realm.time') }}</button>
+      </div>
+      <div class="catalog">
+        <div class="destinations">
+          <button v-for="(label,key) in types" :key="key" :aria-pressed="active===key" :disabled="!count(key)" @click="pick(key)">
+            {{ t('nav.'+label) }} <small>{{ count(key) }}</small>
+          </button>
+        </div>
+        <div class="drawer">
+          <button class="summary" @click="expanded=!expanded" :aria-expanded="expanded">
+            <b>{{ locationName(active) }} · {{ filtered.length }}</b>
+            <span>{{ t(postal?(expanded?'realm.collapse':'realm.list'):(expanded?'realm.less':'realm.expand')) }} {{ expanded?'−':'＋' }}</span>
+          </button>
+          <div v-if="options.length>1" class="options">
+            <button v-for="tag in ['',...options]" :key="tag" :aria-pressed="filter===tag" @click="filter=tag">{{ tag?t('cosmos.noticeType.'+tag,tag):t('cosmos.filterAll') }}</button>
+          </div>
+          <div class="letters" :class="{expanded}" :key="active+month+filter">
+            <button v-for="node in (expanded?filtered:filtered.slice(0,3))" :key="node.id" class="entry" @click="read(node)">
+              <time>{{ node.date ? String(node.date).slice(5,10).replace('-','.') : '—' }}</time>
+              <span>{{ (locale==='en-US' && node.titleEn) || node.title || locationName(active) }}</span>
+              <small v-if="visited.includes(node.id)" :title="t('realm.read')">✓</small><span v-else>↗</span>
+            </button>
+            <p v-if="!filtered.length">{{ t('cosmos.noItems') }}</p>
+          </div>
+        </div>
+      </div>
+      <div class="itinerary">
+        <span>{{ t(postal?'realm.stamps':'realm.lit') }} {{ Object.keys(types).filter(stamped).length }} / {{ destinations.length }}</span>
+        <button @click="deliver" :disabled="!items.length">{{ t(postal?'realm.random':'lake.roam') }} ↗</button>
+      </div>
+    </div>
+  </section>
 </template>
-
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { levelFromXP, getTier, recordVisit, checkBadges, loadProfile, saveProfile, BADGE_DEFS } from '../cosmos/CosmosLevels'
-import { useCosmosData } from '../composables/useCosmosData'
-import ModeSwitcher from '../cosmos/ModeSwitcher.vue'
-import AlchemyLab from '../cosmos/AlchemyLab.vue'
-import StarshipMode from '../cosmos/StarshipMode.vue'
-import RPGPanel from '../components/cosmos/RPGPanel.vue'
-import ContentCard from '../components/cosmos/ContentCard.vue'
-import AchievementPanel from '../components/cosmos/AchievementPanel.vue'
-
-const { t, tm } = useI18n()
-
-const loading = ref(true)
-const loadError = ref(false)
-const mode = ref('alchemy')
-const showAchievements = ref(false)
-const selectedNode = ref(null)
-const isMobile = ref(window.innerWidth < 768)
-
-const { nodes, planets, stats, totalXP, fetchAll } = useCosmosData()
-
-const profile = ref(loadProfile())
-const contentXP = ref(0)
-
-const levelInfo = computed(() => {
-  return levelFromXP((profile.value.xp || 0) + (contentXP.value || 0))
+import {ref, computed, watch, onMounted, onBeforeUnmount} from 'vue'
+import {useI18n} from 'vue-i18n'
+import {mountStage} from '../cosmos/Stage'
+import {paperScene} from '../cosmos/PaperScene'
+import {starshipScene} from '../cosmos/StarshipScene'
+const props=defineProps({mode:String,nodes:Array,visited:Array})
+const emit=defineEmits(['select','write','discover'])
+const {t,locale}=useI18n()
+const postal=props.mode==='post'
+const intro=computed(()=>t(postal?'realm.paperIntro':lift.value?'realm.liftIntro':'realm.shipIntro'))
+const types={article:'articles',project:'projects',album:'photowall',moment:'moments',song:'music',notice:'notices'}
+const active=ref('article'), month=ref(''), filter=ref(''), expanded=ref(false)
+const byMonth=n=>/^\d{4}-\d\d/.test(n.date)?n.date.slice(0,7):''
+const months=computed(()=>[...new Set(props.nodes.map(byMonth).filter(Boolean))].sort().reverse())
+function cycle(step){
+  const all=['',...months.value]
+  month.value=all[(all.indexOf(month.value)+step+all.length)%all.length]
+}
+const items=computed(()=>props.nodes.filter(n=>!month.value||!byMonth(n)||byMonth(n)===month.value))
+const current=computed(()=>items.value.filter(n=>n.type===active.value).sort((a,b)=>
+  (Date.parse(b.date)||0)-(Date.parse(a.date)||0)||b.id.localeCompare(a.id,undefined,{numeric:true})))
+const options=computed(()=>active.value==='notice'?[...new Set(current.value.map(n=>n.apiType).filter(Boolean))]:[])
+const filtered=computed(()=>current.value.filter(n=>!filter.value||n.apiType===filter.value))
+const count=k=>items.value.filter(n=>n.type===k).length
+const destinations=computed(()=>Object.keys(types).filter(k=>props.nodes.some(n=>n.type===k)))
+const stamped=k=>props.nodes.some(n=>n.type===k && props.visited.includes(n.id))
+const locationName=k=>postal?t('realm.'+k):t('nav.'+types[k])
+watch(items,()=>{
+  filter.value=''
+  if(!count(active.value)) active.value=items.value[0]?.type||'article'
+},{immediate:true})
+const view=ref('map'), wide=ref(false), flat=ref(false), fallback=ref(false), viewport=ref()
+const posters=import.meta.glob('../assets/realm/preview-*.webp',{eager:true,import:'default'})
+const poster=posters['../assets/realm/preview-'+props.mode+'.webp']
+let scene
+const labels=new Map()
+function assign(key,el){ if(el) labels.set(key,el); else labels.delete(key) }
+function action(...args){ scene?.action(...args) }
+function setView(id){
+  if(id==='bridge')emit('discover','crossedBridge')
+  view.value=id
+  action('view',id)
+  if(flat.value){flat.value=false;action('flat',false)}
+}
+function toggleFold(){
+  if(view.value!=='map')setView('map')
+  flat.value=!flat.value
+  action('flat',flat.value)
+}
+function pick(k){
+  if(powered.value || lift.value)resetView()
+  active.value=k
+  filter.value=''
+  expanded.value=true
+  flat.value=false
+  if(!postal)emit('discover','piloted')
+  action('visit',k)
+}
+function read(node){ emit('select',node) }
+function deliver(){
+  const pool=items.value.filter(n=>!props.visited.includes(n.id))
+  const list=pool.length?pool:items.value
+  const node=list[Math.floor(Math.random()*list.length)]
+  if(node){pick(node.type);read(node)}
+}
+let pointer
+function start(e){
+  if(fallback.value||!e.isPrimary) return
+  pointer=[e.clientX,e.clientY]
+  viewport.value.setPointerCapture(e.pointerId)
+}
+function move(e){
+  if(!pointer||!e.isPrimary)return
+  action('drag',e.clientX-pointer[0],e.clientY-pointer[1])
+  pointer=[e.clientX,e.clientY]
+}
+function end(){pointer=null}
+const powered=ref(false), lift=ref(false)
+function toggleLift(){
+  if(powered.value)boost()
+  lift.value=!lift.value
+  action('lift',lift.value)
+}
+function resetView(){
+  if(lift.value)toggleLift()
+  if(powered.value)boost()
+  action('reset')
+}
+function boost(){
+  if(lift.value)toggleLift()
+  powered.value=!powered.value
+  action('boost',powered.value)
+}
+function turn(step){action('drag',110*step,0)}
+function exit(e){if(e.key==='Escape')wide.value=false}
+function fail(){
+  powered.value=false
+  lift.value=false
+  fallback.value=true
+  flat.value=false
+  view.value='map'
+  scene?.destroy()
+  scene=null
+  const places=postal?[[30,34],[68,31],[21,52],[78,51],[28,76],[73,73]]:[[24,15],[61,32],[23,73],[59,89],[12,39],[87,48]]
+  Object.keys(types).forEach((k,i)=>{
+    const el=labels.get(k)
+    if(el){el.hidden=false;el.style.left=places[i][0]+'%';el.style.top=places[i][1]+'%'}
+  })
+}
+onMounted(()=>{
+  window.addEventListener('keydown',exit)
+  for(const label of labels.values()) label.hidden=true
+  try{scene=mountStage(viewport.value,postal?paperScene:starshipScene,labels,fail)}
+  catch(err){ console.warn(err);fail() }
 })
-
-const levelNames = computed(() => tm('cosmos.levelNames'))
-const levelName = computed(() => {
-  const names = levelNames.value
-  const tier = getTier(levelInfo.value.level)
-  return names[tier] || names[0] || ''
-})
-
-const isCheckedIn = computed(() => {
-  const today = new Date().toISOString().slice(0, 10)
-  return Array.isArray(profile.value.visitDays) && profile.value.visitDays.includes(today)
-})
-
-const todayXP = computed(() => {
-  return isCheckedIn.value ? 20 : 0
-})
-
-function computeTypesVisited() {
-  if (!Array.isArray(profile.value.visitedNodes) || !nodes.value.length) return 0
-  const types = new Set()
-  for (const id of profile.value.visitedNodes) {
-    const node = nodes.value.find(n => n.id === id)
-    if (node && node.type) types.add(node.type)
-  }
-  return types.size
-}
-
-function computeComeback() {
-  const days = profile.value.visitDays
-  if (!Array.isArray(days) || days.length < 2) return false
-  const sorted = [...days].sort()
-  for (let i = 1; i < sorted.length; i++) {
-    const prev = new Date(sorted[i - 1])
-    const curr = new Date(sorted[i])
-    const diff = (curr - prev) / (1000 * 60 * 60 * 24)
-    if (diff >= 30) return true
-  }
-  return false
-}
-
-function printCosmosProfile() {
-  const lvl = levelInfo.value
-  const badgeCount = profile.value.badges?.length || 0
-  const totalBadges = BADGE_DEFS.length
-  const visitDays = profile.value.visitDays?.length || 0
-
-  console.groupCollapsed(
-    '%c  灵境档案 %c Level ' + lvl.level + ' ',
-    'background: linear-gradient(135deg, #1a110b, #2d1f0e); color: #d4af37; font-size: 16px; font-weight: bold; padding: 6px 12px; border-radius: 6px 0 0 6px;',
-    'background: #d4af37; color: #1a110b; font-size: 16px; font-weight: bold; padding: 6px 12px; border-radius: 0 6px 6px 0;'
-  )
-  console.log('%c等级: %c' + lvl.level + '%c / 30', 'color: #8b6b4a;', 'color: #d4af37; font-weight: bold;', 'color: #8b6b4a;')
-  console.log('%c经验: %c' + lvl.currentXP + '%c / ' + lvl.neededXP + ' (总 ' + ((profile.value.xp || 0) + (contentXP.value || 0)) + ' XP)', 'color: #8b6b4a;', 'color: #e8e4d9; font-weight: bold;', 'color: #8b6b4a;')
-  console.log('%c成就: %c' + badgeCount + '%c / ' + totalBadges, 'color: #8b6b4a;', 'color: #22c55e; font-weight: bold;', 'color: #8b6b4a;')
-  console.log('%c访问: %c' + visitDays + ' 天', 'color: #8b6b4a;', 'color: #3b82f6; font-weight: bold;')
-  console.log('%c─────────────────────────', 'color: #8b6b4a;')
-  console.log('%c  欢迎来到灵境 ✨', 'color: #d4af37; font-size: 12px;')
-  console.groupEnd()
-}
-
-function showContentCard(node) {
-  profile.value.xp = (profile.value.xp || 0) + 1
-  // Track visited nodes for exploration badges
-  if (!Array.isArray(profile.value.visitedNodes)) profile.value.visitedNodes = []
-  if (node && node.id && !profile.value.visitedNodes.includes(node.id)) {
-    profile.value.visitedNodes.push(node.id)
-  }
-  saveProfile(profile.value)
-  selectedNode.value = node
-}
-
-function handleResize() {
-  isMobile.value = window.innerWidth < 768
-}
-
-async function retryLoad() {
-  loadError.value = false
-  loading.value = true
-  try {
-    await fetchAll()
-    contentXP.value = totalXP.value
-    stats.level = levelInfo.value.level
-    checkBadges(profile.value, {
-      ...stats,
-      visitDays: Array.isArray(profile.value.visitDays) ? profile.value.visitDays.length : 0,
-      uniqueNodesVisited: Array.isArray(profile.value.visitedNodes) ? profile.value.visitedNodes.length : 0,
-      typesVisited: computeTypesVisited(),
-      comeback: computeComeback()
-    })
-    saveProfile(profile.value)
-  } catch (e) {
-    console.error('Cosmos data load failed:', e)
-    loadError.value = true
-  } finally {
-    loading.value = false
-  }
-}
-
-onMounted(async () => {
-  window.addEventListener('resize', handleResize)
-  recordVisit(profile.value)
-
-  try {
-    await fetchAll()
-    contentXP.value = totalXP.value
-    stats.level = levelInfo.value.level
-    checkBadges(profile.value, {
-      ...stats,
-      visitDays: Array.isArray(profile.value.visitDays) ? profile.value.visitDays.length : 0,
-      uniqueNodesVisited: Array.isArray(profile.value.visitedNodes) ? profile.value.visitedNodes.length : 0,
-      typesVisited: computeTypesVisited(),
-      comeback: computeComeback()
-    })
-    saveProfile(profile.value)
-    printCosmosProfile()
-  } catch (e) {
-    console.error('Cosmos data load failed:', e)
-    loadError.value = true
-  } finally {
-    loading.value = false
-  }
-})
-
-onUnmounted(() => {
-  window.removeEventListener('resize', handleResize)
+onBeforeUnmount(()=>{
+  window.removeEventListener('keydown',exit)
+  scene?.destroy()
 })
 </script>
-
-<style scoped>
-.cosmos-page {
-  min-height: 100vh;
-  width: 100%;
-  overflow-x: hidden;
-  transition: background-color 0.8s ease;
-}
-.cosmos-page.alchemy {
-  background: #1a110b;
-}
-.cosmos-page.starship {
-  background: #0f0f0f;
-}
-
-/* Loading */
-.cosmos-loading {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  background: #1a110b;
-}
-.cosmos-loading p {
-  color: #d4af37;
-  font-size: 14px;
-  font-family: serif;
-  letter-spacing: 2px;
-}
-.cosmos-loading-spinner {
-  width: 40px;
-  height: 40px;
-  border: 2px solid rgba(212, 175, 55, 0.2);
-  border-top-color: #d4af37;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
-
-/* Error state */
-.cosmos-error {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  background: #1a110b;
-}
-.cosmos-error p {
-  color: #ef4444;
-  font-size: 14px;
-  font-family: serif;
-  letter-spacing: 1px;
-}
-.cosmos-retry-btn {
-  padding: 8px 24px;
-  background: rgba(212, 175, 55, 0.15);
-  border: 1px solid rgba(212, 175, 55, 0.4);
-  color: #d4af37;
-  font-family: serif;
-  font-size: 13px;
-  cursor: pointer;
-  border-radius: 8px;
-  transition: all 0.2s;
-}
-.cosmos-retry-btn:hover {
-  background: rgba(212, 175, 55, 0.25);
-  border-color: #d4af37;
-}
-
-/* Transitions */
-.fade-enter-active { transition: opacity 0.5s; }
-.fade-leave-active { transition: opacity 0.8s; }
-.fade-enter-from, .fade-leave-to { opacity: 0; }
-
-/* Mode slide+blur transition (matches reference AnimatePresence mode="wait") */
-.mode-slide-enter-active {
-  transition: all 0.4s ease;
-}
-.mode-slide-leave-active {
-  transition: all 0.3s ease;
-}
-.mode-slide-enter-from {
-  opacity: 0;
-  transform: translateY(20px);
-  filter: blur(4px);
-}
-.mode-slide-leave-to {
-  opacity: 0;
-  transform: translateY(-20px);
-  filter: blur(4px);
-}
-</style>
+<style scoped src="../cosmos/excursion.css"></style>

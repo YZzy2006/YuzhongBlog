@@ -1,12 +1,9 @@
 <template>
   <div class="archive-page" :class="{ 'is-night': isNight }">
-    <h1 class="page-title fade-in-up">{{ $t('archive.title') }}</h1>
-    <p v-if="!loading" class="total fade-in-up fade-in-up-delay-1">
-      {{ $t('archive.totalArticles', { count: articles.length }) }}
-    </p>
-    <div v-else class="skeleton" style="width: 150px; height: 16px; margin-bottom: 16px;" />
-
-    <!-- Search + Filter -->
+    <JournalVista scene="rail" :title="$t('archive.title')">
+      <template #caption><p v-if="articles.length">{{ $t('archive.totalArticles',{ count:filteredArticles.length }) }}</p></template>
+      <MonthRail v-if="months.length" :months="months" v-model="station" @choose="setViewMode('calendar')" />
+    </JournalVista>
     <div class="search-sort-block fade-in-up">
       <div class="search-row">
         <div class="search-wrap group">
@@ -46,23 +43,22 @@
 
     <!-- View Mode Toggle -->
     <div class="view-mode-toggle">
-      <button class="mode-btn" :class="{ active: viewMode === 'list' }" @click="setViewMode('list')">
+      <button class="mode-btn" :class="{active:viewMode==='calendar'}" :aria-label="$t('gallery.calendar')" :aria-pressed="viewMode==='calendar'" @click="setViewMode('calendar')">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10H21M8 2V7M16 2V7M8 15H11"/></svg>
+        <span>{{ $t('gallery.calendar') }}</span>
+      </button>
+      <button class="mode-btn" :class="{ active: viewMode === 'list' }" :aria-label="$t('archive.listMode')" :aria-pressed="viewMode==='list'" @click="setViewMode('list')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
         <span>{{ $t('archive.listMode') }}</span>
       </button>
-      <button class="mode-btn" :class="{ active: viewMode === 'timeline' }" @click="setViewMode('timeline')">
+      <button class="mode-btn" :class="{ active: viewMode === 'timeline' }" :aria-label="$t('archive.timelineMode')" :aria-pressed="viewMode==='timeline'" @click="setViewMode('timeline')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5l2 3h6l2-3h5"/><circle cx="12" cy="17" r="4"/><path d="M12 15v4"/></svg>
         <span>{{ $t('archive.timelineMode') }}</span>
       </button>
-      <button class="mode-btn" :class="{ active: viewMode === 'grid' }" @click="setViewMode('grid')">
+      <button class="mode-btn" :class="{ active: viewMode === 'grid' }" :aria-label="$t('archive.cardMode')" :aria-pressed="viewMode==='grid'" @click="setViewMode('grid')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
         <span>{{ $t('archive.cardMode') }}</span>
       </button>
-    </div>
-
-    <!-- Result count -->
-    <div v-if="!loading && !loadError && articles.length > 0" class="result-count">
-      {{ $t('archive.totalArticles', { count: filteredArticles.length }) }}
     </div>
 
     <!-- Empty state -->
@@ -85,15 +81,23 @@
       </div>
     </div>
 
+    <nav v-if="viewMode === 'list' && paginatedGrouped.size > 1" class="month-jump" :aria-label="$t('archive.title')">
+      <button v-for="[ym, group] in paginatedGrouped" :key="ym" @click="jump(ym)">
+        <span>{{ ym }}</span>
+        <span class="month-track" aria-hidden="true"><i v-for="n in group.length" :key="n"></i></span>
+        <b>{{ group.length }}</b>
+      </button>
+    </nav>
+    <ArchiveCalendar v-model="station" v-if="!loading && viewMode==='calendar' && filteredArticles.length" :articles="filteredArticles" />
     <!-- Default List View -->
     <div v-if="!loading && paginatedArticles.length > 0 && viewMode === 'list'" class="list-container">
-      <div v-for="[ym, group] in paginatedGrouped" :key="ym" class="list-group">
+      <div v-for="[ym, group] in paginatedGrouped" :key="ym" class="list-group" :id="'month-'+ym">
         <div class="list-year-label">{{ ym }}</div>
         <div v-for="(article, idx) in group" :key="article.id"
           class="list-item"
           :ref="el => { if (el) observeTargets.push({ el, delay: idx * 60 }) }">
           <span class="list-date">{{ formatDate(article.createdAt) }}</span>
-          <router-link :to="'/articles/' + article.slug" class="list-title">
+          <router-link :to="'/articles/' + (article.slug || article.id)" class="list-title">
             {{ article.title }}
           </router-link>
           <span v-if="article.categoryName" class="list-category">{{ article.categoryName }}</span>
@@ -107,7 +111,7 @@
       <div v-for="(article, idx) in paginatedArticles" :key="article.id" class="timeline-node" :class="{ reverse: idx % 2 === 0 }">
         <div class="timeline-spacer"></div>
         <div class="timeline-dot"></div>
-        <router-link :to="'/articles/' + article.slug" class="timeline-card">
+        <router-link :to="'/articles/' + (article.slug || article.id)" class="timeline-card">
           <div class="timeline-card-date">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
             {{ formatDate(article.createdAt) }}
@@ -123,10 +127,11 @@
       <div class="grid-scroll">
         <div class="grid-layout">
           <router-link v-for="(article, idx) in paginatedArticles" :key="article.id"
-            :to="'/articles/' + article.slug"
+            :to="'/articles/' + (article.slug || article.id)"
             class="grid-card"
             :style="{ animationDelay: idx * 50 + 'ms' }">
             <div class="grid-card-header">
+              <ArticleCover :custom="article.coverImage" :preset="presets.get(article.id)" />
               <span class="grid-card-date">
                 <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
                 {{ formatDate(article.createdAt) }}
@@ -142,7 +147,7 @@
     </div>
 
     <!-- Pagination -->
-    <div v-if="!loading && totalPages > 1" class="pagination-wrap">
+    <div v-if="!loading && viewMode!=='calendar' && totalPages > 1"  class="pagination-wrap">
       <button class="page-btn" :disabled="currentPage <= 1" @click="currentPage--">{{ $t('archive.prev') }}</button>
       <span class="page-info">{{ $t('archive.pageInfo', { current: currentPage, total: totalPages }) }}</span>
       <button class="page-btn" :disabled="currentPage >= totalPages" @click="currentPage++">{{ $t('archive.next') }}</button>
@@ -158,7 +163,12 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
+import MonthRail from '../components/MonthRail.vue'
+import ArchiveCalendar from '../components/ArchiveCalendar.vue'
+import ArticleCover from '../components/ArticleCover.vue'
+import { createCoverPicker } from '../utils/articleCovers'
+import JournalVista from '../components/JournalVista.vue'
+import { inject, onActivated, onDeactivated, ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
 import DatePicker from '../components/DatePicker.vue'
@@ -167,9 +177,11 @@ import ResourceError from '../components/ResourceError.vue'
 const { t } = useI18n()
 
 const articles = ref([])
+const chooseCovers = createCoverPicker()
+const presets = computed(() => chooseCovers(articles.value))
 const loading = ref(true)
 const loadError = ref(false)
-const isNight = ref(document.body.classList.contains('body-night'))
+const isNight = inject('journalNight', ref(false))
 const showBackToTop = ref(false)
 
 // Search + filter + pagination
@@ -183,7 +195,7 @@ const dateTo = ref('')
 const currentPage = ref(1)
 const pageSize = 30
 const showFilters = ref(false)
-const viewMode = ref('list')
+const viewMode = ref('calendar')
 
 function setViewMode(mode) {
   viewMode.value = mode
@@ -218,6 +230,10 @@ const filteredArticles = computed(() => {
   return list
 })
 
+const station = ref('')
+const months = computed(() => [...new Set(filteredArticles.value.map(a => a.createdAt?.slice(0,7)).filter(Boolean))].sort())
+watch(months, list => { station.value = list.at(-1) || '' }, { immediate:true })
+
 const totalPages = computed(() => Math.max(1, Math.ceil(filteredArticles.value.length / pageSize)))
 const paginatedArticles = computed(() => {
   const start = (currentPage.value - 1) * pageSize
@@ -233,6 +249,12 @@ const paginatedGrouped = computed(() => {
   }
   return map
 })
+
+function jump(month) {
+  document.getElementById('month-' + month)?.scrollIntoView({
+    behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+  })
+}
 
 function formatDate(d) {
   if (!d) return ''
@@ -301,7 +323,7 @@ function clearFilters() {
 }
 
 // === Scroll animation ===
-import { onBeforeUpdate, watch } from 'vue'
+import { onBeforeUpdate } from 'vue'
 
 const observeTargets = []
 onBeforeUpdate(() => { observeTargets.length = 0 })
@@ -344,15 +366,18 @@ function scrollToTop() {
 }
 
 // === Night mode ===
-let nightObserver = null
 
 // === Data loading ===
 async function loadArchive() {
   loadError.value = false
   loading.value = true
   try {
-    const data = await request.get('/api/articles?page=0&size=200')
-    const list = data?.content || []
+    const data = await request.get('/api/articles?page=0&size=100')
+    const list = [...(data?.content || [])]
+    for (let page = 1; page < data.totalPages; page++) {
+      const next = await request.get('/api/articles?page=' + page + '&size=100')
+      list.push(...next.content)
+    }
     list.sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''))
     articles.value = list
   } catch (e) {
@@ -368,24 +393,27 @@ async function loadArchive() {
 onMounted(() => {
   setupObserver()
   loadArchive()
-  window.addEventListener('scroll', onScroll, { passive: true })
-  nightObserver = new MutationObserver(() => {
-    isNight.value = document.body.classList.contains('body-night')
-  })
-  nightObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] })
 })
 
+onActivated(() => window.addEventListener('scroll', onScroll, { passive: true }))
+onDeactivated(() => {
+  window.removeEventListener('scroll', onScroll)
+})
 onUnmounted(() => {
   if (observer) { observer.disconnect(); observer = null }
-  if (nightObserver) { nightObserver.disconnect(); nightObserver = null }
-  window.removeEventListener('scroll', onScroll)
 })
 </script>
 
 <style scoped>
+.month-jump { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 18px }
+.month-jump button { border:1px solid var(--line); padding:7px 12px; color:var(--ink); background:var(--surface); border-radius:20px; cursor:pointer }
+.month-jump b { margin-left:6px; color:var(--tint) }
+.month-jump button:hover { border-color:var(--tint) }
+.list-container .list-group { scroll-margin-top:90px; border:1px solid var(--line); padding:18px; border-radius:20px; background:var(--surface) }
+
 .archive-page {
-  min-height: 100vh;
-  padding: 80px 16px 40px;
+  min-height: 60vh;
+  padding: 0 0 40px;
   max-width: 900px;
   margin: 0 auto;
 }
@@ -458,6 +486,7 @@ onUnmounted(() => {
   font-weight: 600;
   color: #94a3b8;
   flex-shrink: 0;
+  white-space: nowrap;
   width: 80px;
   font-variant-numeric: tabular-nums;
 }
@@ -1018,23 +1047,7 @@ onUnmounted(() => {
 .grid-container {
   position: relative;
 }
-.grid-scroll {
-  max-height: 75vh;
-  overflow-y: auto;
-  padding-right: 4px;
-  padding-bottom: 40px;
-  mask-image: linear-gradient(to bottom, transparent 0%, black 3%, black 97%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, black 3%, black 97%, transparent 100%);
-}
-.grid-scroll::-webkit-scrollbar { width: 6px; }
-.grid-scroll::-webkit-scrollbar-track { background: transparent; }
-.grid-scroll::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #60a5fa, #93c5fd);
-  border-radius: 3px;
-}
-.is-night .grid-scroll::-webkit-scrollbar-thumb {
-  background: linear-gradient(180deg, #3b82f6, #a855f7);
-}
+.grid-scroll { padding-bottom:24px }
 .grid-layout {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1070,24 +1083,20 @@ onUnmounted(() => {
   border-color: rgba(255, 255, 255, 0.08);
 }
 .is-night .grid-card:hover { box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3); }
-.grid-card-header {
-  background: linear-gradient(135deg, rgba(59, 130, 246, 0.1), rgba(59, 130, 246, 0.1));
-  padding: 24px 16px 16px;
-  position: relative;
+.grid-card-header { position:relative; overflow:hidden }
+.grid-card-header .article-cover { aspect-ratio:2.2; transition:transform .6s ease }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .grid-card:hover .article-cover { transform:scale(1.055) }
 }
-.is-night .grid-card-header {
-  background: linear-gradient(135deg, rgba(59, 130, 246, 0.15), rgba(59, 130, 246, 0.15));
+.archive-page .grid-card-date {
+  position:absolute; bottom:10px; left:10px; display:flex; align-items:center;
+  color:#fff5db; gap:6px; font:500 12px/1.5 monospace; padding:4px 10px;
+  background:#081d32cf; border-radius:7px; border:1px solid #fff4;
 }
-.grid-card-date {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 10px;
-  font-weight: 700;
-  color: #3b82f6;
-  font-family: monospace;
+@media(max-width:560px) {
+  .grid-layout { grid-template-columns:1fr }
+  .grid-card-header .article-cover { aspect-ratio:2.1 }
 }
-.is-night .grid-card-date { color: #60a5fa; }
 .grid-card-body {
   padding: 12px 16px 16px;
   flex: 1;
@@ -1107,15 +1116,15 @@ onUnmounted(() => {
   overflow: hidden;
   transition: color 0.2s;
 }
-.grid-card:hover .grid-card-title { color: #3b82f6; }
+.grid-card:hover .grid-card-title { color: var(--tint); }
 .is-night .grid-card-title { color: #e2e8f0; }
 .is-night .grid-card:hover .grid-card-title { color: #60a5fa; }
 .grid-card-tag {
   display: inline-flex;
   align-self: flex-start;
-  font-size: 9px;
-  font-weight: 700;
-  color: #3b82f6;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--tint);
   background: rgba(59, 130, 246, 0.08);
   padding: 2px 8px;
   border-radius: 999px;
@@ -1123,16 +1132,15 @@ onUnmounted(() => {
 .is-night .grid-card-tag { color: #60a5fa; background: rgba(96, 165, 250, 0.1); }
 
 @media (min-width: 768px) {
-  .grid-card-header { padding: 32px 20px 20px; }
   .grid-card-body { padding: 16px 20px 20px; }
-  .grid-card-title { font-size: 15px; }
+  .grid-card-title { font-size: clamp(16px,1.1vw,20px); }
   .grid-card { border-radius: 20px; }
 }
 
 /* ========== Responsive ========== */
 @media (max-width: 768px) {
-  .archive-page { padding: 80px 16px 40px; }
-  .list-date { width: 60px; font-size: 11px; }
+  .archive-page { padding: 0 0 40px; }
+  .list-date { width: 68px; font-size: 11px; }
   .list-item { gap: 12px; }
   .list-category { display: none; }
   .back-to-top { bottom: 20px; right: 20px; width: 40px; height: 40px; }
@@ -1156,20 +1164,19 @@ onUnmounted(() => {
 }
 
 @media (min-width: 769px) {
-  .archive-page { padding: 112px 24px 40px; }
+  .archive-page { padding: 0 0 40px; }
 }
 @media (max-width: 480px) {
-  .archive-page { padding: 70px 10px 30px; }
+  .archive-page { padding: 0 0 30px; }
   .page-title { font-size: 1.2rem; }
-  .list-date { width: 50px; font-size: 11px; }
+  .list-date { width: 68px; font-size: 11px; }
   .list-title { font-size: 0.82rem; }
   .timeline-card { padding: 10px; }
   .timeline-card-title { font-size: 0.88rem; }
   .timeline-card-summary { font-size: 0.75rem; -webkit-line-clamp: 2; }
   .grid-card { border-radius: 12px; }
-  .grid-card-header { padding: 10px; }
-  .grid-card-title { font-size: 0.85rem; }
-  .grid-card-body { padding: 8px 10px; }
+  .grid-card-title { font-size: 1rem; }
+  .grid-card-body { padding: 12px 15px 15px; }
   .grid-card-summary { font-size: 0.72rem; }
 }
 </style>

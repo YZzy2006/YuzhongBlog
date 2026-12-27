@@ -11,6 +11,7 @@ const routes = [
       { path: 'articles', name: 'Articles', component: () => import('../views/Articles.vue') },
       { path: 'articles/:slug', name: 'ArticleDetail', component: () => import('../views/ArticleDetail.vue') },
       { path: 'projects', name: 'Projects', component: () => import('../views/Projects.vue') },
+      { path: 'game-library', name: 'GameLibrary', component: () => import('../views/GameLibrary.vue') },
       { path: 'projects/:id', name: 'ProjectDetail', component: () => import('../views/ProjectDetail.vue') },
       { path: 'about', name: 'About', component: () => import('../views/About.vue') },
       { path: 'archive', name: 'Archive', component: () => import('../views/Archive.vue') },
@@ -21,8 +22,10 @@ const routes = [
       { path: 'search', name: 'Search', component: () => import('../views/Search.vue') },
       { path: 'games', name: 'Games', component: () => import('../views/Games.vue') },
       { path: 'photowall', name: 'PhotoWall', component: () => import('../views/PhotoWall.vue') },
+      { path: 'favorites', name: 'Favorites', component: () => import('../views/Favorites.vue') },
       { path: 'music', name: 'Music', component: () => import('../views/Music.vue') },
-      { path: 'cosmos', name: 'Cosmos', component: () => import('../views/Cosmos.vue') },
+      { path: 'cosmos', name: 'Cosmos', component: () => import('../views/Lake.vue') },
+      { path: 'cosmos/classic', redirect: { name: 'Cosmos', query: { scene: 'alchemy' } } },
       { path: ':pathMatch(.*)*', name: 'NotFound', component: () => import('../views/NotFound.vue') },
     ]
   },
@@ -44,10 +47,14 @@ const routes = [
       { path: 'categories', name: 'AdminCategories', component: () => import('../views/admin/Categories.vue') },
       { path: 'tags', name: 'AdminTags', component: () => import('../views/admin/Tags.vue') },
       { path: 'projects', name: 'AdminProjects', component: () => import('../views/admin/Projects.vue') },
+      { path: 'game-library', name: 'AdminGameLibrary', component: () => import('../views/admin/GameLibrary.vue'), meta: { requiresSuperAdmin: true } },
+
       { path: 'settings', name: 'AdminSettings', component: () => import('../views/admin/Settings.vue'), meta: { requiresSuperAdmin: true } },
       { path: 'ai-settings', name: 'AdminAiSettings', component: () => import('../views/admin/AiSettings.vue'), meta: { requiresSuperAdmin: true } },
       { path: 'weather-settings', name: 'AdminWeatherSettings', component: () => import('../views/admin/WeatherSettings.vue'), meta: { requiresSuperAdmin: true } },
       { path: 'oss-settings', name: 'AdminOssSettings', component: () => import('../views/admin/OssSettings.vue'), meta: { requiresSuperAdmin: true } },
+      { path: 'mail-settings', name: 'AdminMailSettings', component: () => import('../views/admin/MailSettings.vue'), meta: { requiresSuperAdmin: true } },
+      { path: 'subscribers', name: 'AdminSubscribers', component: () => import('../views/admin/Subscribers.vue'), meta: { requiresSuperAdmin: true } },
       { path: 'music', name: 'AdminMusic', component: () => import('../views/admin/Music.vue'), meta: { requiresSuperAdmin: true } },
       { path: 'announcements', name: 'AdminAnnouncements', component: () => import('../views/admin/Announcements.vue'), meta: { requiresPermission: 'announcement:view' } },
       { path: 'timeline', name: 'AdminTimeline', component: () => import('../views/admin/TimelineEntries.vue'), meta: { requiresPermission: 'project:view' } },
@@ -67,7 +74,10 @@ const routes = [
 const router = createRouter({
   history: createWebHistory(),
   routes,
-  scrollBehavior() {
+  scrollBehavior(to) {
+    if (to.name === 'Home' && to.hash === '#desk') {
+      return { el:'#desk', top:Math.max(92, (window.innerHeight - 290)/2) }
+    }
     return { top: 0 }
   }
 })

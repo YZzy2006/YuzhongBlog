@@ -15,9 +15,9 @@
         :key="tp.id"
         :x="tp.screenX"
         :y="tp.screenY"
-        :color="tp.color"
+        :color="getCatColor(tp.id)"
         :label="tp.label"
-        :count="tp.items.length"
+        :count="counts[tp.type] || 0"
         :active="activeCategory === tp.id"
         @select="toggleCategory(tp.id)"
       />
@@ -109,9 +109,15 @@ const TACTICAL_CONFIG = [
 const canvasContainer = ref(null)
 const sceneReady = ref(false)
 const activeCategory = ref(null)
-const tacticalPoints = ref([])
+const tacticalPoints = ref(TACTICAL_CONFIG.map(cfg => ({
+  ...cfg, screenX: 0, screenY: 0, label: cfg.id.toUpperCase()
+})))
+const counts = computed(() => {
+  const totals = {}
+  for (const node of props.nodes) totals[node.type] = (totals[node.type] || 0) + 1
+  return totals
+})
 let scene = null
-let animId = null
 
 const activeConfig = computed(() => TACTICAL_CONFIG.find(c => c.id === activeCategory.value))
 
@@ -137,7 +143,7 @@ function getCatColor(id) {
 }
 
 function getCatCount(type) {
-  return props.nodes.filter(n => n.type === type).length
+  return counts.value[type] || 0
 }
 
 function catBtnStyle(id) {
@@ -158,28 +164,11 @@ function toggleCategory(id) {
 
 function updateScreenPositions() {
   if (!scene || scene.disposed) return
-  tacticalPoints.value = TACTICAL_CONFIG.map(cfg => {
-    const planet = props.planets.find(p => p.id === cfg.id)
-    const pos = scene.getScreenPosition(cfg.worldPos)
-    return {
-      ...cfg,
-      screenX: pos.x,
-      screenY: pos.y,
-      color: planet?.color || '#eab308',
-      label: cfg.id.toUpperCase(),
-      items: props.nodes.filter(n => n.type === cfg.type)
-    }
-  })
-}
-
-let _lastUpdate = 0
-function animationLoop(ts) {
-  if (!scene || scene.disposed) return
-  animId = requestAnimationFrame(animationLoop)
-  // Throttle screen position updates to ~15fps to reduce GC pressure
-  if (ts - _lastUpdate > 66) {
-    _lastUpdate = ts
-    updateScreenPositions()
+  sceneReady.value = true
+  for (const point of tacticalPoints.value) {
+    const pos = scene.getScreenPosition(point.worldPos)
+    point.screenX = Math.round(pos.x)
+    point.screenY = Math.round(pos.y)
   }
 }
 
@@ -188,18 +177,16 @@ onMounted(async () => {
   if (!canvasContainer.value) return
 
   try {
-    const { default: StarshipScene } = await import('./StarshipScene')
+    const { default: StarshipScene } = await import('./ClassicShip')
+    if (!canvasContainer.value) return
     scene = new StarshipScene()
-    await scene.init(canvasContainer.value)
-    sceneReady.value = true
-    animationLoop()
+    await scene.init(canvasContainer.value, updateScreenPositions)
   } catch (e) {
     console.error('StarshipScene init failed:', e)
   }
 })
 
 onBeforeUnmount(() => {
-  if (animId) cancelAnimationFrame(animId)
   if (scene) {
     scene.dispose()
     scene = null
@@ -211,7 +198,7 @@ onBeforeUnmount(() => {
 .starship-mode {
   position: relative;
   width: 100%;
-  height: 100vh;
+  height: max(580px,100svh - 156px);
   background: #0f0f0f;
   overflow: hidden;
 }
@@ -276,7 +263,7 @@ onBeforeUnmount(() => {
   width: 220px;
   padding: 8px;
   background: rgba(30, 30, 30, 0.7);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(4px);
   border: 1px solid #333;
   border-radius: 12px;
 }
@@ -393,7 +380,7 @@ onBeforeUnmount(() => {
   width: 180px;
   padding: 14px;
   background: rgba(10, 10, 10, 0.7);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(4px);
   border: 1px solid #333;
   clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%);
   pointer-events: auto;

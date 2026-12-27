@@ -1,84 +1,45 @@
-import { ref, computed } from 'vue'
+import { computed, onMounted, onDeactivated, ref, watch } from 'vue'
+import { useMusicPlayer } from './useMusicPlayer'
+import request from '../utils/request'
 
-// ─── Module-level singleton state (shared across all components) ───
-const videoList = ref([])
-const videoIndex = ref(0)
-const videoActive = ref(false) // true when video is the active media (music paused for video)
-
-// Video playback progress (updated via postMessage from bilibili iframe)
-const videoCurrentTime = ref(0)
-const videoDuration = ref(0)
-const videoPlaying = ref(false)
-
-// ─── Public composable ───
-
+// The theatre owns its iframe. No global iframe selectors or shared progress events.
 export function useVideoPlayer() {
-  const currentVideo = computed(() => videoList.value[videoIndex.value] || null)
-
-  const currentVideoSrc = computed(() => {
-    if (!videoActive.value) return ''
-    const v = currentVideo.value
-    if (!v?.bvid) return ''
-    return `https://player.bilibili.com/player.html?bvid=${v.bvid}&autoplay=0&high_quality=1&danmaku=0`
+  const { playlist, pause, engaged, isLoading } = useMusicPlayer()
+  const curated = ref([])
+  const selected = ref('')
+  const loading = ref(true)
+  const failed = ref(false)
+  const playing = ref(false)
+  const videos = computed(() => {
+    if (curated.value.length) return curated.value
+    const entries = new Map()
+    for (const song of playlist.value) {
+      if (song.source !== 'bilibili' || !song.bvid || entries.has(song.bvid)) continue
+      entries.set(song.bvid, { bvid:song.bvid, title:song.name, author:song.artist,
+        cover:song.coverUrl, duration:song.videoDuration })
+    }
+    return [...entries.values()]
   })
-
-  function setVideoIndex(i) {
-    if (i >= 0 && i < videoList.value.length) {
-      videoIndex.value = i
-    }
-  }
-
-  function nextVideo() {
-    if (videoList.value.length > 0) {
-      videoIndex.value = (videoIndex.value + 1) % videoList.value.length
-    }
-  }
-
-  function prevVideo() {
-    if (videoList.value.length > 0) {
-      videoIndex.value = (videoIndex.value - 1 + videoList.value.length) % videoList.value.length
-    }
-  }
-
-  function setVideoActive(active) {
-    videoActive.value = active
-  }
-
-  // Pause video playback (called when music starts) — keeps iframe visible
-  function stopAllVideos() {
-    const iframe = document.querySelector('iframe[src*="bilibili.com"]')
-    if (iframe) {
-      try {
-        iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'pauseVideo', args: '' }), '*')
-      } catch {}
-    }
-    videoPlaying.value = false
-  }
-
-  // Seek video via postMessage to bilibili iframe
-  function videoSeek(seconds) {
-    const iframe = document.querySelector('iframe[src*="bilibili.com"]')
-    if (!iframe) return
+  const current = computed(() => videos.value.find(v => v.bvid === selected.value) || videos.value[0])
+  const busy = computed(() => loading.value || (!videos.value.length && isLoading.value))
+  async function refresh() {
+    loading.value = true
+    failed.value = false
     try {
-      iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'seekTo', args: [seconds, true] }), '*')
-      videoCurrentTime.value = seconds
-    } catch {}
+      const data = await request.get('/api/video/list')
+      curated.value = (Array.isArray(data) ? data : []).filter(v => /^BV[a-zA-Z0-9]{10}$/.test(v?.bvid))
+    } catch { failed.value = true }
+    finally { loading.value = false }
   }
-
-  return {
-    videoList,
-    videoIndex,
-    videoActive,
-    currentVideo,
-    currentVideoSrc,
-    videoCurrentTime,
-    videoDuration,
-    videoPlaying,
-    setVideoIndex,
-    nextVideo,
-    prevVideo,
-    setVideoActive,
-    stopAllVideos,
-    videoSeek
+  function open(video) {
+    if (!video) return
+    pause()
+    selected.value = video.bvid
+    playing.value = true
   }
+  function stop() { playing.value = false }
+  watch(engaged, active => { if (active) stop() }, { flush:'sync' })
+  onDeactivated(stop)
+  onMounted(refresh)
+  return { current, videos, busy, failed, playing, refresh, open, stop }
 }

@@ -1,68 +1,71 @@
 <template>
   <Teleport to="body">
-    <div v-if="visible" class="cmd-overlay" @click="visible = false">
-      <div class="cmd-box" @click.stop>
-        <div class="cmd-input-wrap">
-          <svg class="cmd-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-          <input
-            ref="inputRef"
-            v-model="query"
-            class="cmd-input"
-            :placeholder="$t('cmd.placeholder')"
-            @keydown.down.prevent="move(1)"
-            @keydown.up.prevent="move(-1)"
-            @keydown.enter.prevent="go(filtered[activeIndex])"
-            @keydown.escape.prevent="visible = false"
-          />
-          <span class="cmd-hint">ESC</span>
+    <dialog ref="box" :aria-label="t('nav.search')" @click.self="close" @close="clear">
+      <div class="panel">
+        <header>
+          <button v-for="scope in ['site','web']" :key="scope" :aria-pressed="mode===scope" @click="switchTo(scope)">
+            <svg v-if="scope==='web'" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+            <svg v-else viewBox="0 0 24 24"><path d="M3 5q5-2 9 1 5-3 9-1v14q-5-2-9 1-5-3-9-1zM12 6v14"/></svg>
+            {{ t('finder.'+scope) }}
+          </button>
+          <button class="close" :aria-label="t('finder.close')" @click="close">×</button>
+        </header>
+        <form @submit.prevent="submit">
+          <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></svg>
+          <input ref="inputRef" v-model="query" maxlength="120" autocomplete="off" type="text"
+            :placeholder="placeholder" :aria-label="placeholder" autofocus
+            @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)"
+            @keydown.enter="onEnter" />
+          <button :disabled="!query.trim() || loading">{{ t('finder.search') }}</button>
+        </form>
+        <div class="topics" v-if="!query.trim()">
+          <small>{{ t('finder.tips') }}</small>
+          <button v-for="word in ['Spring Boot','Vue','Redis']" :key="word" @click="fill(word)">{{ word }}</button>
         </div>
-        <div class="cmd-list" v-if="filtered.length">
-          <template v-for="(group, gi) in grouped" :key="gi">
-            <div class="cmd-group-label">{{ group.label }}</div>
-            <div
-              v-for="(item, ii) in group.items"
-              :key="item.path"
-              class="cmd-item"
-              :class="{ active: flatIndex(gi, ii) === activeIndex }"
-              @click="go(item)"
-              @mouseenter="activeIndex = flatIndex(gi, ii)"
-            >
-              <span class="cmd-item-icon" v-html="item.icon"></span>
-              <span class="cmd-item-label">{{ item.label }}</span>
-              <span class="cmd-item-path">{{ item.shortcut }}</span>
-            </div>
+        <p v-if="mode==='web'" class="privacy">{{ t('finder.note') }}</p>
+        <div class="results" ref="list">
+          <p v-if="loading || error" role="status">{{ t('finder.'+(loading?'busy':error)) }}</p>
+          <p v-else-if="searched && !hits.length" role="status">{{ t('cmd.noResults') }}</p>
+          <p v-if="provider">{{ t('finder.provider',{name:provider}) }}</p>
+          <template v-for="(item,i) in items" :key="item.path || item.url">
+            <small v-if="item.group && items[i-1]?.group!==item.group">{{ item.group }}</small>
+            <a :href="item.url || router.resolve(item.path).href" :target="item.url ? '_blank' : undefined"
+              rel="noopener noreferrer" :class="{ active: i===activeIndex }"
+              @focus="activeIndex=i" @mousemove="activeIndex=i" @click="visit($event,item)">
+              <span v-if="item.icon" v-html="item.icon"></span>
+              <span v-else class="index">{{ String(i+1).padStart(2,'0') }}</span>
+              <div><b>{{ item.label }}</b><span v-if="item.detail">{{ item.detail }}</span></div>
+              <span class="arrow">{{ item.url ? '↗' : '→' }}</span>
+            </a>
           </template>
         </div>
-        <div v-else class="cmd-empty">{{ $t('cmd.noResults') }}</div>
-        <div class="cmd-footer">
-          <span>{{ $t('cmd.hint') }}</span>
-          <span>{{ $t('cmd.nav') }}</span>
-        </div>
+        <footer><span>{{ items.length ? t('finder.keys') : t('finder.enter') }}</span><kbd>Esc</kbd></footer>
       </div>
-    </div>
+    </dialog>
   </Teleport>
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../stores/auth'
 
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const authStore = useAuthStore()
-
-const visible = ref(false)
-const query = ref('')
-const activeIndex = ref(0)
-const inputRef = ref(null)
+const box = ref(null), list = ref(null), inputRef = ref(null)
+const mode = ref('site'), query = ref(''), hits = ref([]), provider = ref('')
+const activeIndex = ref(0), loading = ref(false), error = ref(''), searched = ref(false)
+const placeholder = computed(() => t(mode.value==='site'?'finder.local':'finder.external'))
+let pending, timer
 
 const commands = computed(() => {
   const list = [
     { icon: '&#x1F3E0;', label: t('cmd.home'), path: '/', group: t('cmd.groupPublic'), shortcut: '', keywords: 'home 首页' },
     { icon: '&#x1F4DD;', label: t('cmd.articles'), path: '/articles', group: t('cmd.groupPublic'), shortcut: '', keywords: 'articles 文章 博客 blog' },
     { icon: '&#x1F4BC;', label: t('cmd.projects'), path: '/projects', group: t('cmd.groupPublic'), shortcut: '', keywords: 'projects 作品 项目 portfolio' },
+    { icon: '&#x1F3AE;', label: t('gameLibrary.nav'), path: '/game-library', group: t('cmd.groupPublic'), shortcut: '', keywords: 'games library steam 游戏 游戏库' },
     { icon: '&#x1F5BC;', label: t('cmd.photowall'), path: '/photowall', group: t('cmd.groupPublic'), shortcut: '', keywords: 'photowall 照片墙 相册 gallery 图库' },
     { icon: '&#x1F4D6;', label: t('cmd.archive'), path: '/archive', group: t('cmd.groupPublic'), shortcut: '', keywords: 'archive 归档 时间线 timeline' },
     { icon: '&#x1F464;', label: t('cmd.about'), path: '/about', group: t('cmd.groupPublic'), shortcut: '', keywords: 'about 关于' },
@@ -100,174 +103,150 @@ const filtered = computed(() => {
   )
 })
 
-const grouped = computed(() => {
-  const map = new Map()
-  for (const item of filtered.value) {
-    if (!map.has(item.group)) map.set(item.group, [])
-    map.get(item.group).push(item)
-  }
-  return Array.from(map.entries()).map(([label, items]) => ({ label, items }))
-})
+const items = computed(() => mode.value==='web' ? hits.value : [...hits.value, ...filtered.value])
+function clear() {
+  clearTimeout(timer)
+  pending?.abort()
+  hits.value = []
+  provider.value = error.value = ''
+  searched.value = loading.value = false
+  activeIndex.value = 0
+}
+function open() {
+  clear()
+  query.value = ''
+  mode.value = 'site'
+  box.value.showModal()
+  inputRef.value.focus()
+}
+function close() { box.value?.close() }
+function fill(word) { query.value = word; inputRef.value.focus() }
+function switchTo(scope) { mode.value = scope; inputRef.value.focus() }
+defineExpose({ open })
 
-function flatIndex(groupIdx, itemIdx) {
-  let idx = 0
-  for (let i = 0; i < groupIdx; i++) {
-    idx += grouped.value[i].items.length
+watch([query,mode], () => {
+  clear()
+  // Only the local article index is searched as the user types.
+  if (query.value.trim() && mode.value==='site' && box.value?.open) {
+    timer = setTimeout(submit, 300)
   }
-  return idx + itemIdx
+}, {flush:'sync'})
+
+async function submit() {
+  const keyword = query.value.trim()
+  if (!keyword || loading.value) return
+  clear()
+  pending = new AbortController()
+  const controller = pending
+  const web = mode.value==='web'
+  loading.value = true
+  try {
+    const url = web ? '/api/site/web-search' : '/api/articles?size=6&keyword='+encodeURIComponent(keyword)
+    const response = await fetch(url, {
+      signal: AbortSignal.any([controller.signal,AbortSignal.timeout(12500)]),
+      ...(web ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:keyword})} : {})
+    })
+    if (response.status===429) throw new Error('limited')
+    if (!response.ok) throw new Error()
+    const { code, data } = await response.json()
+    if (controller.signal.aborted) return
+    if (code!==200) throw new Error()
+    if (web) {
+      provider.value = data.provider
+      hits.value = data.items.filter(hit=>/^https?:\/\//i.test(hit.url)).map(hit=>({
+        label:hit.title, url:hit.url, detail:new URL(hit.url).hostname+' · '+hit.snippet
+      }))
+    } else {
+      hits.value = data.content.map(post=>({
+        path:{ name:'ArticleDetail', params:{ slug:post.slug || post.id } },
+        label:locale.value==='en-US' && post.titleEn || post.title, group:t('cmd.articles'),
+        detail:[post.categoryName,post.createdAt?.slice(0,10)].filter(Boolean).join(' · ')
+      }))
+    }
+    searched.value = true
+    activeIndex.value = 0
+    list.value.scrollTop = 0
+  } catch(e) {
+    if (!controller.signal.aborted) error.value = e.message==='limited' ? 'limited' : 'failed'
+  } finally {
+    if (!controller.signal.aborted) loading.value = false
+  }
 }
 
 function move(delta) {
-  const total = filtered.value.length
-  if (!total) return
-  activeIndex.value = (activeIndex.value + delta + total) % total
+  const n = items.value.length
+  if (!n) return
+  activeIndex.value = (activeIndex.value + delta + n) % n
+  nextTick(()=>list.value?.querySelector('a.active')?.scrollIntoView({block:'nearest'}))
 }
-
-function go(item) {
-  if (!item) return
-  visible.value = false
+function visit(e,item) {
+  if (item.url || e.ctrlKey || e.metaKey || e.shiftKey) return
+  e.preventDefault()
+  close()
   router.push(item.path)
 }
-
+function onEnter(e) {
+  if (e.isComposing) return
+  e.preventDefault()
+  if (loading.value) return
+  const active = list.value.querySelector('a.active')
+  if (active) active.click()
+  else submit()
+}
 function globalKeydown(e) {
-  if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==='k') {
     e.preventDefault()
-    visible.value = !visible.value
-    return
-  }
-  if (e.key === '/' && !visible.value) {
-    const tag = document.activeElement?.tagName
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) return
+    if (box.value.open) close()
+    else if (!document.querySelector('dialog[open]')) open()
+  } else if (e.key==='/' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.isComposing &&
+      !document.querySelector('dialog[open]') && !e.target.isContentEditable &&
+      !e.target.closest?.('input,textarea,select')) {
     e.preventDefault()
-    visible.value = true
+    open()
   }
 }
-
-watch(visible, (v) => {
-  if (v) {
-    query.value = ''
-    activeIndex.value = 0
-    nextTick(() => inputRef.value?.focus())
-  }
-})
-
-onMounted(() => document.addEventListener('keydown', globalKeydown))
-onUnmounted(() => document.removeEventListener('keydown', globalKeydown))
+watch(()=>router.currentRoute.value.fullPath, close)
+onMounted(()=>document.addEventListener('keydown', globalKeydown))
+onBeforeUnmount(()=>{ clear(); document.removeEventListener('keydown', globalKeydown) })
 </script>
 
 <style scoped>
-.cmd-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  z-index: 9999;
-  display: flex;
-  justify-content: center;
-  padding-top: 15vh;
+dialog {
+  width:min(620px,94vw); max-width:none; padding:0; margin:clamp(30px,14dvh,160px) auto auto;
+  border:1px solid #d1f4ed73; border-radius:24px; color:#183c44;
+  background:linear-gradient(145deg,#fafffd,#ebf6f4); box-shadow:0 38px 120px #031e3880
 }
-.cmd-box {
-  width: 560px;
-  max-height: 480px;
-  background: var(--color-bg, #fff);
-  border-radius: 12px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.2);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  animation: cmdSlideIn 0.15s ease-out;
+dialog::backdrop { background:#061f36a1; backdrop-filter:blur(13px) saturate(.82) }
+.panel { display:flex; flex-direction:column; max-height:78dvh; padding:18px; gap:13px }
+header, form, .topics, footer, button, a { display:flex; align-items:center; gap:8px }
+button,input { font:inherit; color:inherit; border:0; background:none }
+button { cursor:pointer; justify-content:center; border-radius:18px; padding:8px 15px; font-size:14px }
+button:disabled { opacity:.55; cursor:default }
+svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-width:1.7; flex:none }
+header button[aria-pressed=true],form button { color:white; background:#106361 }
+header .close { margin-left:auto; padding:0; width:34px; height:34px; font-size:24px }
+form { background:#fff; border:1px solid #8dbbb5; border-radius:17px; padding:9px 10px 9px 16px; box-shadow:0 6px 20px #0a403610 }
+form:focus-within { box-shadow:0 0 0 3px #3c979022 }
+input { flex:1; min-width:0; outline:none; font-size:16px; padding:5px }
+.topics { flex-wrap:wrap }
+.topics button, kbd, .close { padding:5px 10px; background:#176b6310; font-size:12px }
+.topics button:hover,.close:hover { background:#176b6326 }
+small,p,footer { color:#466665; font-size:12px; margin:0 }
+.results { overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; min-height:0 }
+.results:empty { display:none }
+.results small,.results p { display:block; padding:7px 10px }
+.panel .results a { padding:10px 12px; font-size:14px; color:inherit !important; border-radius:12px; text-decoration:none; gap:14px }
+.active { background:#cfe9e3 }
+a div { flex:1; min-width:0 }
+a b,a div span { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:550 }
+a div span { font-size:12px; color:#466665; margin-top:4px; font-weight:400 }
+.index, .arrow { color:#216963; font:14px Georgia }
+footer { border-top:1px solid #32807828; padding-top:9px; justify-content:space-between }
+kbd { border-radius:7px }
+@media(prefers-reduced-motion:no-preference) {
+  dialog[open] { animation:focus-in .34s cubic-bezier(.2,.85,.25,1.15) }
+  .results a { animation:focus-in .25s ease-out }
+  @keyframes focus-in { from { opacity:0; transform:translateY(12px) scale(.98) } }
 }
-@keyframes cmdSlideIn {
-  from { opacity: 0; transform: translateY(-12px) scale(0.98); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-.cmd-input-wrap {
-  display: flex;
-  align-items: center;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--color-border-light, #eee);
-  gap: 0.5rem;
-}
-.cmd-icon {
-  color: var(--color-text-secondary, #999);
-  flex-shrink: 0;
-}
-.cmd-input {
-  flex: 1;
-  border: none;
-  outline: none;
-  font-size: 0.95rem;
-  background: transparent;
-  color: var(--color-text, #333);
-}
-.cmd-input::placeholder {
-  color: var(--color-text-secondary, #aaa);
-}
-.cmd-hint {
-  font-size: 0.7rem;
-  padding: 0.15rem 0.4rem;
-  border: 1px solid var(--color-border, #ddd);
-  border-radius: 4px;
-  color: var(--color-text-secondary, #999);
-  flex-shrink: 0;
-}
-.cmd-list {
-  overflow-y: auto;
-  padding: 0.4rem 0;
-}
-.cmd-group-label {
-  font-size: 0.7rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--color-text-secondary, #999);
-  padding: 0.5rem 1rem 0.25rem;
-}
-.cmd-item {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  padding: 0.5rem 1rem;
-  cursor: pointer;
-  transition: background 0.1s;
-}
-.cmd-item:hover,
-.cmd-item.active {
-  background: var(--color-bg-muted, #f5f5f5);
-}
-.cmd-item-icon {
-  font-size: 1rem;
-  width: 1.5rem;
-  text-align: center;
-  flex-shrink: 0;
-}
-.cmd-item-label {
-  flex: 1;
-  font-size: 0.875rem;
-  color: var(--color-text, #333);
-}
-.cmd-item-path {
-  font-size: 0.72rem;
-  color: var(--color-text-secondary, #aaa);
-  font-family: monospace;
-}
-.cmd-empty {
-  padding: 2rem 1rem;
-  text-align: center;
-  color: var(--color-text-secondary, #999);
-  font-size: 0.85rem;
-}
-.cmd-footer {
-  display: flex;
-  justify-content: space-between;
-  padding: 0.45rem 1rem;
-  border-top: 1px solid var(--color-border-light, #eee);
-  font-size: 0.7rem;
-  color: var(--color-text-secondary, #aaa);
-}
-@media (max-width: 768px) {
-  .cmd-box {
-    width: calc(100vw - 2rem);
-    max-height: 70vh;
-  }
-}
+@media(max-width:500px) { .panel { padding:12px; gap:9px } .topics { gap:3px } .topics button { padding:6px } }
 </style>

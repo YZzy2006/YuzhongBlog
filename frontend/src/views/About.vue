@@ -1,11 +1,12 @@
 <template>
   <div class="about-page">
-    <h1 class="page-title fade-in-up">{{ $t('about.title') }}</h1>
-
-    <AboutProfileCard class="fade-in-up" @open="profileVisible = true" />
+    <JournalVista scene="study" :title="$t('about.title')">
+      <template #caption><AboutProfileCard :site="site" @open="profileVisible=true"/></template>
+    </JournalVista>
     <AboutProfileModal v-model="profileVisible" />
-
-    <div class="about-card fade-in-up fade-in-up-delay-1">
+    <div class="workbench">
+    <div class="readme">
+      <div class="editor-title" aria-hidden="true"><i></i>README.md</div>
       <p class="intro">{{ $t('about.intro') }}</p>
       <p>{{ $t('about.description') }}</p>
       <ul>
@@ -15,53 +16,42 @@
       </ul>
     </div>
 
-    <div class="about-card fade-in-up fade-in-up-delay-2">
+    <div class="toolbox">
       <h2>{{ $t('about.techStack') }}</h2>
-      <div class="tech-grid">
-        <div class="tech-group">
-          <h3>{{ $t('about.backend') }}</h3>
-          <div class="tech-tags">
-            <span class="tech-tag">Java</span>
-            <span class="tech-tag">Spring Boot</span>
-            <span class="tech-tag">JPA / Hibernate</span>
-            <span class="tech-tag">MySQL</span>
-            <span class="tech-tag">Redis</span>
-          </div>
-        </div>
-        <div class="tech-group">
-          <h3>{{ $t('about.frontend') }}</h3>
-          <div class="tech-tags">
-            <span class="tech-tag">Vue 3</span>
-            <span class="tech-tag">Vite</span>
-            <span class="tech-tag">JavaScript</span>
-            <span class="tech-tag">CSS3</span>
-          </div>
-        </div>
-        <div class="tech-group">
-          <h3>{{ $t('about.tools') }}</h3>
-          <div class="tech-tags">
-            <span class="tech-tag">Git</span>
-            <span class="tech-tag">Docker</span>
-            <span class="tech-tag">Maven</span>
-            <span class="tech-tag">npm</span>
-          </div>
-        </div>
-      </div>
+      <StackDiagram />
     </div>
 
-    <div class="about-card fade-in-up fade-in-up-delay-3">
+    </div>
+    <div id="contact" class="contact-strip">
       <h2>{{ $t('about.contact') }}</h2>
       <p class="contact-text">{{ $t('about.contactText') }}</p>
       <div class="contact-list">
-        <div class="contact-item" v-if="contactGithub">
+        <div class="contact-item" v-if="contacts.github">
           <span class="contact-label">{{ $t('about.github') }}</span>
-          <a :href="contactGithub" target="_blank" rel="noopener" class="contact-value contact-link">{{ contactGithub }}</a>
+          <a v-if="githubHref" :href="githubHref" target="_blank" rel="noopener noreferrer" class="contact-value contact-link">{{ contacts.github }}</a>
+          <span v-else class="contact-value">{{ contacts.github }}</span>
         </div>
-        <div class="contact-item" v-if="contactEmail">
+        <div class="contact-item" v-if="contacts.qqEmail">
+          <span class="contact-label">{{ $t('about.qqEmail') }}</span>
+          <a :href="'mailto:' + contacts.qqEmail" class="contact-value contact-link">{{ contacts.qqEmail }}</a>
+        </div>
+        <div class="contact-item" v-if="contacts.gmail">
+          <span class="contact-label">Gmail</span>
+          <a :href="'mailto:' + contacts.gmail" class="contact-value contact-link">{{ contacts.gmail }}</a>
+        </div>
+        <div class="contact-item" v-if="showOtherEmail">
           <span class="contact-label">{{ $t('about.email') }}</span>
-          <a :href="'mailto:' + contactEmail" class="contact-value contact-link">{{ contactEmail }}</a>
+          <a :href="'mailto:' + contacts.email" class="contact-value contact-link">{{ contacts.email }}</a>
         </div>
-        <div class="contact-item" v-if="!contactGithub && !contactEmail">
+        <div class="contact-item" v-if="contacts.qq">
+          <span class="contact-label">{{ $t('about.qq') }}</span>
+          <span class="contact-value">{{ contacts.qq }}</span>
+        </div>
+        <div class="contact-item" v-if="contacts.wechat">
+          <span class="contact-label">{{ $t('about.wechat') }}</span>
+          <span class="contact-value">{{ contacts.wechat }}</span>
+        </div>
+        <div class="contact-item" v-if="!hasContacts">
           <span class="contact-value">{{ $t('about.tbd') }}</span>
         </div>
       </div>
@@ -70,172 +60,61 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import StackDiagram from '../components/StackDiagram.vue'
+import JournalVista from '../components/JournalVista.vue'
+import { ref, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
+const route = useRoute()
 import AboutProfileCard from '../components/AboutProfileCard.vue'
 import AboutProfileModal from '../components/AboutProfileModal.vue'
 import request from '../utils/request'
 
+import { normalizeContacts, safeContactLink } from '../utils/socialContacts'
+
+const site = ref(null)
 const profileVisible = ref(false)
-const contactGithub = ref('')
-const contactEmail = ref('')
+const contacts = ref(normalizeContacts())
+const githubHref = computed(() => safeContactLink(contacts.value.github))
+const showOtherEmail = computed(() => contacts.value.email && ![contacts.value.qqEmail, contacts.value.gmail]
+  .some(email => email.toLowerCase() === contacts.value.email.toLowerCase()))
+const hasContacts = computed(() => Object.values(contacts.value).some(Boolean))
 
 onMounted(async () => {
+  if (route.hash === '#contact') document.getElementById('contact')?.scrollIntoView()
   try {
     const data = await request.get('/api/site/info')
+    site.value = data
     const extra = data.extraSettings || {}
-    contactGithub.value = extra.contact_github || ''
-    contactEmail.value = extra.contact_email || ''
+    contacts.value = normalizeContacts(extra)
   } catch { /* ignore */ }
 })
 </script>
 
 <style scoped>
-.page-title {
-  font-size: 1.5rem;
-  font-weight: 700;
-  margin-bottom: 1.5rem;
+.workbench { width:min(88%,1840px); margin:clamp(26px,4vw,80px) auto; display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr); gap:5vw; align-items:center }
+.readme {
+  color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:15px;
+  font-size:clamp(15px,1.04vw,20px); line-height:1.95; overflow:hidden;
+  transform:perspective(1400px) rotateY(6deg) rotateZ(-1deg);
+  box-shadow:-4px 7px 0 var(--line), 0 20px 52px #081e3426; padding:0 7% 6%;
 }
-.about-card {
-  background: var(--color-bg);
-  border: 1px solid var(--color-border-light);
-  border-radius: var(--radius-lg);
-  padding: 1.75rem 2rem;
-  margin-bottom: 1rem;
-  transition: box-shadow var(--transition);
+.editor-title { font:15px/46px Consolas,monospace; color:#d5e4ea; background:#112434; border-bottom:1px solid #51748880; margin:0 -9% 6%; text-align:center }
+.editor-title i { position:absolute; left:20px; top:18px; border-radius:50%; height:10px; width:10px; background:#fc8569; box-shadow:18px 0 #ffcf72,36px 0 #6cd5c5 }
+.intro { font-weight:700; font-size:1.14em; margin-bottom:.6em }
+.intro::before { content:'# '; color:var(--tint); font-family:monospace }
+.readme ul { list-style:none; padding:0; margin-top:.6em }
+.readme li::before { content:'–'; color:var(--tint); margin-right:.85em }
+@media (prefers-reduced-motion:no-preference) and (hover:hover) {
+  .readme { transition:transform .4s }
+  .readme:hover { transform:perspective(1400px) rotateY(0) translateY(-4px) }
 }
-.about-card:hover {
-  box-shadow: var(--shadow-sm);
+h2 { font-size:clamp(20px,1.55vw,28px); margin-bottom:14px; color:var(--ink) }
+.contact-strip { width:min(88%,1840px); margin:auto; scroll-margin-top:90px; border-top:1px solid var(--line); padding:30px 0; line-height:2 }
+.contact-list { display:flex; flex-wrap:wrap; gap:5px 32px }
+.contact-label { margin-right:10px; color:var(--muted) }
+.contact-value { overflow-wrap:anywhere; color:var(--tint) }
+@media(max-width:1040px) {
+  .workbench { grid-template-columns:100%; gap:42px; max-width:800px; margin-top:48px }
 }
-.about-card h2 {
-  font-size: 1.1rem;
-  font-weight: 600;
-  margin-bottom: 1rem;
-}
-.intro {
-  font-size: 1rem;
-  font-weight: 500;
-  color: #24292f;
-  margin-bottom: 1rem;
-}
-.about-card p {
-  color: #3d4551;
-  font-size: 0.925rem;
-  line-height: 1.7;
-  margin-bottom: 0.75rem;
-}
-.about-card ul {
-  margin: 0.5rem 0 0 1.5rem;
-}
-.about-card li {
-  margin-bottom: 0.4rem;
-  color: #3d4551;
-  font-size: 0.925rem;
-}
-.tech-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 1.25rem;
-}
-.tech-group h3 {
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #3d4551;
-  margin-bottom: 0.5rem;
-}
-.tech-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-.tech-tag {
-  font-size: 0.78rem;
-  padding: 0.2rem 0.6rem;
-  background: var(--color-bg-muted);
-  border: 1px solid var(--color-border-light);
-  border-radius: 2rem;
-  color: #3d4551;
-}
-.contact-text {
-  margin-bottom: 1rem;
-}
-.contact-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-.contact-item {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  font-size: 0.9rem;
-}
-.contact-label {
-  font-weight: 500;
-  color: #24292f;
-  min-width: 60px;
-}
-.contact-value {
-  color: #57606a;
-}
-.contact-link {
-  color: var(--color-primary, #3b82f6);
-  text-decoration: none;
-}
-.contact-link:hover {
-  text-decoration: underline;
-}
-
-@media (max-width: 768px) {
-  .about-page {
-    padding: 0 0 2rem;
-  }
-  .page-title {
-    font-size: 1.3rem;
-  }
-  .about-card {
-    padding: 1.25rem 1rem;
-    border-radius: 10px;
-  }
-  .about-card h2 {
-    font-size: 1rem;
-  }
-  .about-card p, .about-card li {
-    font-size: 0.85rem;
-  }
-  .tech-grid {
-    grid-template-columns: 1fr 1fr;
-    gap: 0.5rem;
-  }
-  .tech-tag {
-    font-size: 0.75rem;
-    padding: 0.2rem 0.5rem;
-  }
-  .contact-item {
-    font-size: 0.82rem;
-    flex-wrap: wrap;
-    gap: 0.15rem 0.5rem;
-  }
-  .contact-label {
-    min-width: 50px;
-    font-size: 0.82rem;
-  }
-}
-@media (max-width: 480px) {
-  .tech-grid {
-    grid-template-columns: 1fr;
-  }
-}
-</style>
-
-<style>
-/* Night mode */
-body.body-night .about-page .page-title { color: #f0f6fc; }
-body.body-night .about-card h2 { color: #f0f6fc; }
-body.body-night .about-card .intro { color: #e6edf3; }
-body.body-night .about-card p { color: #c9d1d9; }
-body.body-night .about-card li { color: #c9d1d9; }
-body.body-night .about-card .tech-group h3 { color: #c9d1d9; }
-body.body-night .about-card .tech-tag { color: #c9d1d9; background: rgba(255,255,255,0.06); border-color: rgba(255,255,255,0.12); }
-body.body-night .about-card .contact-label { color: #f0f6fc; }
-body.body-night .about-card .contact-value { color: #8b949e; }
+@media(max-width:740px) { .readme { transform:none; position:relative } }
 </style>

@@ -1,7 +1,8 @@
 <template>
   <div class="projects-page">
-    <h1 class="page-title fade-in-up">{{ $t('projects.title') }}</h1>
-    <p class="page-desc fade-in-up fade-in-up-delay-1">{{ $t('projects.desc') }}</p>
+    <SectionShowcase scene="studio" :title="$t('projects.title')" :items="highlights" @open="item => openProject(item.id)">
+      <p>{{ $t('projects.desc') }}</p>
+    </SectionShowcase>
 
     <!-- Search bar -->
     <div class="search-bar fade-in-up fade-in-up-delay-1">
@@ -97,12 +98,13 @@
       </div>
     </div>
 
+    <DisplaySwitch v-if="!loading && projects.length" v-model="display" :options="['bench','cards']"/>
+    <ProjectBench v-if="!loading && display==='bench'" :items="projects" :screenshots="parseScreenshots" :technologies="splitTech" />
     <!-- Featured projects -->
-    <div v-if="featured.length && !loading" class="featured-section fade-in-up fade-in-up-delay-1">
-      <div v-for="project in featured" :key="project.id" class="featured-card clickable" @click="openProject(project.id)">
+    <div v-if="display==='cards' && featured.length && !loading" class="featured-section fade-in-up fade-in-up-delay-1">
+      <div v-for="project in featured" :key="project.id" class="featured-card clickable" role="link" tabindex="0" @keydown.enter.self="openProject(project.id)" @click="openProject(project.id)">
         <div class="featured-cover">
-          <img v-if="project.coverImage" :src="ossImg(project.coverImage)" :alt="project.name" loading="lazy" />
-          <div v-else class="featured-placeholder">&#128187;</div>
+          <ArticleCover :custom="project.coverImage" :preset="projectArt[project.id % projectArt.length]" />
         </div>
         <div class="featured-info">
           <span class="featured-tag">★ {{ $t('projects.featured') }}</span>
@@ -121,7 +123,7 @@
             <a v-if="project.subdomainUrl" :href="project.subdomainUrl" target="_blank" class="link-btn primary" @click.stop>{{ $t('projects.visit') }} →</a>
           </div>
           <div v-if="parseScreenshots(project).length" class="featured-shots">
-            <img v-for="(img, si) in parseScreenshots(project)" :key="si" :src="ossImg(img)" :alt="project.name" loading="lazy"
+            <img v-for="(img, si) in parseScreenshots(project)" :key="si" :src="ossImg(img)" :alt="project.name" loading="lazy" @error="$event.target.hidden = true"
               class="featured-shot" @click.stop="openLightbox(parseScreenshots(project), si)" />
           </div>
         </div>
@@ -129,14 +131,13 @@
     </div>
 
     <!-- All projects grid -->
-    <div v-if="!loading" class="project-grid">
+    <div v-if="display==='cards' && !loading" class="project-grid">
       <div v-for="(project, i) in regular" :key="project.id"
         class="project-card fade-in-up clickable"
         :class="`fade-in-up-delay-${Math.min(i + 1, 5)}`"
-        @click="openProject(project.id)">
+        role="link" tabindex="0" @keydown.enter.self="openProject(project.id)" @click="openProject(project.id)">
         <div class="card-cover">
-          <img v-if="project.coverImage" :src="ossImg(project.coverImage)" :alt="project.name" loading="lazy" />
-          <div v-else class="card-placeholder">&#128187;</div>
+          <ArticleCover :custom="project.coverImage" :preset="projectArt[project.id % projectArt.length]" />
         </div>
         <div class="card-body">
           <h3>{{ project.name }}</h3>
@@ -154,7 +155,7 @@
             <a v-if="project.subdomainUrl" :href="project.subdomainUrl" target="_blank" class="link-btn primary" @click.stop>{{ $t('projects.visitShort') }} →</a>
           </div>
           <div v-if="parseScreenshots(project).length" class="card-shots">
-            <img v-for="(img, si) in parseScreenshots(project)" :key="si" :src="ossImg(img)" :alt="project.name" loading="lazy"
+            <img v-for="(img, si) in parseScreenshots(project)" :key="si" :src="ossImg(img)" :alt="project.name" loading="lazy" @error="$event.target.hidden = true"
               class="card-shot" @click.stop="openLightbox(parseScreenshots(project), si)" />
           </div>
         </div>
@@ -170,24 +171,35 @@
 </template>
 
 <script setup>
+import DisplaySwitch from '../components/DisplaySwitch.vue'
+import ProjectBench from '../components/ProjectBench.vue'
+import SectionShowcase from '../components/SectionShowcase.vue'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import request from '../utils/request'
 import ResourceError from '../components/ResourceError.vue'
 import DatePicker from '../components/DatePicker.vue'
+import ArticleCover from '../components/ArticleCover.vue'
+import { projectArt } from '../utils/articleCovers'
+
 import { ossImg } from '../utils/oss'
 import { stripMarkdown } from '../utils/stripMarkdown'
 import DropdownMenu from '../components/DropdownMenu.vue'
 import ImageLightbox from '../components/ImageLightbox.vue'
 
 const { t } = useI18n()
+const display = ref('bench')
 const router = useRouter()
 function openProject(id) {
   router.push(`/projects/${id}`)
 }
 
 const projects = ref([])
+const highlights = computed(() => projects.value.map(project => ({
+  id:project.id, label:project.name, detail:splitTech(project.techStack).slice(0,3).join(' · '),
+  src:project.coverImage || parseScreenshots(project)[0], art:projectArt[project.id % projectArt.length]
+})))
 const loading = ref(true)
 const loadError = ref(false)
 
@@ -243,7 +255,7 @@ function openLightbox(images, idx) {
 
 function splitTech(str) {
   if (!str) return []
-  return str.split(',').map(s => s.trim()).filter(Boolean)
+  return str.split(/[,，·、]/).map(s => s.trim()).filter(Boolean)
 }
 
 function onSearchInput() {
@@ -335,6 +347,15 @@ onMounted(loadProjects)
 </script>
 
 <style scoped>
+.featured-cover .article-cover, .card-cover .article-cover { width:100%; height:100% }
+.project-card.clickable { border-radius:20px; min-width:0; overflow:hidden }
+.card-body .card-subtitle { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+.tech-stack .tech-tag { max-width:100%; overflow-wrap:anywhere }
+.card-shots:not(:has(img:not([hidden]))), .featured-shots:not(:has(img:not([hidden]))) { display:none }
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  .card-cover .article-cover { transition:transform .4s }
+  .project-card:hover .article-cover { transform:scale(1.04) }
+}
 .page-title {
   font-size: 1.5rem;
   font-weight: 700;

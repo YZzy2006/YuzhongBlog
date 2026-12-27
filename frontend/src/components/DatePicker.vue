@@ -10,7 +10,7 @@
       </span>
     </div>
 
-    <Teleport to="body">
+    <Teleport :to="panelTarget">
       <Transition name="panel-pop">
         <div class="date-panel" v-if="isOpen" ref="panelRef" :style="panelStyle">
           <!-- Days view -->
@@ -99,6 +99,7 @@ import { useI18n } from 'vue-i18n'
 const { t, locale, tm } = useI18n()
 
 const props = defineProps({
+  panelTarget: { type: [String, Object], default: 'body' },
   modelValue: { type: String, default: '' },
   placeholder: { type: String, default: '' },
   min: { type: String, default: '' },
@@ -142,10 +143,14 @@ const panelStyle = ref({})
 function updatePanelPosition() {
   if (!pickerRef.value || !isOpen.value) return
   const rect = pickerRef.value.getBoundingClientRect()
+  const width = panelRef.value?.offsetWidth || 280
+  const height = panelRef.value?.offsetHeight || 300
+  const below = rect.bottom+6
+  const top = below+height > window.innerHeight && rect.top > height+6 ? rect.top-height-6 : below
   panelStyle.value = {
     position: 'fixed',
-    top: `${rect.bottom + 6}px`,
-    left: `${rect.left}px`,
+    top: `${Math.max(4, Math.min(top, window.innerHeight-height-4))}px`,
+    left: `${Math.max(4, Math.min(rect.left, window.innerWidth-width-4))}px`,
     zIndex: 99999
   }
 }

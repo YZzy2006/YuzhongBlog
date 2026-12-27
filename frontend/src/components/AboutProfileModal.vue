@@ -1,36 +1,28 @@
 <template>
   <Teleport to="body">
-    <Transition name="modal">
-      <div v-if="visible" class="modal-overlay" @click.self="close">
-        <div class="modal-container" :class="{ 'is-night': isNight }">
-          <!-- Close button -->
-          <button class="modal-close" @click="close">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-          </button>
-
-          <!-- Cover image -->
+    <dialog ref="dialog" class="modal-overlay" aria-labelledby="profile-title" @cancel.prevent="close" @click.self="close">
+      <div v-if="visible" class="modal-container" :class="{ 'is-night': isNight }">
+        <button class="modal-close" autofocus :aria-label="$t('common.close')" @click="close">×</button>
+        <div class="binding">
           <div class="modal-cover">
-            <img v-if="cover" :src="cover" alt="cover" class="modal-cover-img" />
-            <div v-else class="modal-cover-default"></div>
-            <div class="modal-cover-overlay"></div>
+            <img v-if="cover" @error="cover=''" :src="cover" alt="" class="modal-cover-img">
           </div>
-
-          <!-- Avatar + Title -->
           <div class="modal-header">
             <div class="modal-avatar">
-              <img v-if="avatar" :src="avatar" alt="avatar" />
-              <div v-else class="modal-avatar-placeholder">{{ initial }}</div>
+              <img v-if="avatar" @error="avatar=''" :src="avatar" alt="">
+              <span v-else>{{ initial }}</span>
             </div>
-            <h1 class="modal-name">{{ name }}</h1>
-            <p class="modal-subtitle">{{ subtitle }}</p>
+            <h2 id="profile-title" class="modal-name">{{ name }}</h2>
+            <p class="modal-subtitle">{{ subtitle || $t('about.subtitle') }}</p>
           </div>
-
+        </div>
+        <div class="leaf">
           <!-- Tab switcher -->
-          <div class="modal-tabs">
+          <div class="modal-tabs" role="group" :aria-label="$t('about.title')">
             <button
               class="tab-btn"
               :class="{ active: activeTab === 'intro' }"
-              @click="activeTab = 'intro'"
+              :aria-pressed="activeTab === 'intro'" @click="activeTab = 'intro'"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
               <span>{{ $t('about.tabIntro') }}</span>
@@ -38,7 +30,7 @@
             <button
               class="tab-btn"
               :class="{ active: activeTab === 'activity' }"
-              @click="activeTab = 'activity'"
+              :aria-pressed="activeTab === 'activity'" @click="activeTab = 'activity'"
             >
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
               <span>{{ $t('about.tabActivity') }}</span>
@@ -46,11 +38,20 @@
           </div>
 
           <!-- Tab content -->
-          <div class="modal-body">
+          <div class="modal-body" :key="activeTab">
             <!-- Intro tab -->
             <div v-if="activeTab === 'intro'" class="tab-content fade-in">
               <div v-if="bioHtml" class="bio-content markdown-body" v-html="bioHtml"></div>
-              <div v-else class="bio-empty">{{ $t('about.defaultBio') }}</div>
+              <div v-else class="letter">
+                <p>{{ $t('about.intro') }}</p>
+                <ul><li v-for="n in 3" :key="n">{{ $t('about.item'+n) }}</li></ul>
+              </div>
+              <div class="signature" aria-hidden="true">Yuzhon <span>雨</span></div>
+              <svg class="history" viewBox="0 0 600 78" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M0 51H600M92 51C146 51 130 16 181 16H336Q374 16 395 37T450 51"/>
+                <circle v-for="x in [36,92,274,450,555]" :key="x" :cx="x" cy="51" r="7"/>
+                <circle v-for="x in [184,336]" :key="x" :cx="x" cy="16" r="6"/>
+              </svg>
             </div>
 
             <!-- Activity tab -->
@@ -111,11 +112,11 @@
                       <div class="filter-row">
                         <div class="filter-field">
                           <label class="filter-label">{{ $t('about.dateFrom') }}</label>
-                          <DatePicker v-model="dateFrom" :placeholder="$t('about.dateFrom')" :max="dateTo || undefined" @change="currentPage = 1" />
+                          <DatePicker :panel-target="dialog" v-model="dateFrom" :placeholder="$t('about.dateFrom')" :max="dateTo || undefined" @change="currentPage = 1" />
                         </div>
                         <div class="filter-field">
                           <label class="filter-label">{{ $t('about.dateTo') }}</label>
-                          <DatePicker v-model="dateTo" :placeholder="$t('about.dateTo')" :min="dateFrom || undefined" @change="currentPage = 1" />
+                          <DatePicker :panel-target="dialog" v-model="dateTo" :placeholder="$t('about.dateTo')" :min="dateFrom || undefined" @change="currentPage = 1" />
                         </div>
                       </div>
                       <div v-if="hasFilters" class="filter-actions">
@@ -146,15 +147,15 @@
                     <div class="timeline-dot" :class="typeClass(item.type)"></div>
                     <div class="timeline-content">
                       <div class="timeline-meta">
-                        <img v-if="avatar" :src="avatar" class="timeline-avatar" alt="avatar" />
+                        <img v-if="avatar" @error="avatar = ''" :src="avatar" class="timeline-avatar" alt="avatar" />
                         <div v-else class="timeline-avatar-placeholder">{{ initial }}</div>
                         <span class="timeline-type" :class="typeClass(item.type)">{{ typeLabel(item.type) }}</span>
                         <span class="timeline-date">{{ formatDate(item.date) }}</span>
                       </div>
-                      <div class="timeline-title" @click="goTo(item.url)">
+                      <button class="timeline-title" @click="goTo(item.url)">
                         <template v-if="item.type === 'moment'">{{ item.title }}</template>
                         <template v-else>《{{ item.title }}》</template>
-                      </div>
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -174,12 +175,12 @@
           </div>
         </div>
       </div>
-    </Transition>
+    </dialog>
   </Teleport>
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, inject } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { marked } from 'marked'
@@ -200,7 +201,8 @@ const visible = computed({
 })
 
 const activeTab = ref('intro')
-const isNight = ref(document.body.classList.contains('body-night'))
+const isNight = inject('journalNight',ref(false))
+const dialog = ref(null)
 const siteName = ref('')
 const avatar = ref('')
 const cover = ref('')
@@ -224,7 +226,7 @@ const showFilters = ref(false)
 const name = computed(() => siteName.value || t('nav.brand'))
 const initial = computed(() => (name.value || '?')[0].toUpperCase())
 const bioHtml = computed(() => {
-  if (!bio.value) return ''
+  if (!bio.value?.trim() || bio.value.trim() === t('about.defaultBio')) return ''
   return DOMPurify.sanitize(marked.parse(bio.value))
 })
 
@@ -265,10 +267,6 @@ const paginatedActivities = computed(() => {
 })
 
 function close() { visible.value = false }
-
-function onEsc(e) {
-  if (e.key === 'Escape') close()
-}
 
 function typeClass(type) {
   if (type === 'moment') return 'type-moment'
@@ -439,214 +437,24 @@ async function loadActivities() {
   }
 }
 
-watch(visible, (v) => {
-  if (v) {
-    document.body.style.overflow = 'hidden'
-    document.addEventListener('keydown', onEsc)
-    activeTab.value = 'intro'
-    clearFilters()
-    loadProfile()
-    loadActivities()
-  } else {
-    document.body.style.overflow = ''
-    document.removeEventListener('keydown', onEsc)
-  }
-})
-
-let observer = null
-onMounted(() => {
-  observer = new MutationObserver(() => {
-    isNight.value = document.body.classList.contains('body-night')
+watch(visible, (open, _, onCleanup) => {
+  if (!open) return
+  const previous = document.body.style.overflow
+  const el = dialog.value
+  document.body.style.overflow = 'hidden'
+  el.showModal()
+  onCleanup(() => {
+    el.close()
+    document.body.style.overflow = previous
   })
-  observer.observe(document.body, { attributes: true, attributeFilter: ['class'] })
-})
-onUnmounted(() => {
-  observer?.disconnect()
-  document.removeEventListener('keydown', onEsc)
-  document.body.style.overflow = ''
-})
+  activeTab.value = 'intro'
+  clearFilters()
+  loadProfile()
+  loadActivities()
+}, { flush:'post' })
 </script>
 
 <style scoped>
-.modal-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 9998;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.modal-container {
-  position: relative;
-  width: 100%;
-  max-width: 640px;
-  max-height: 85vh;
-  overflow-y: auto;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  border-radius: 32px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
-}
-.modal-container.is-night {
-  background: rgba(15, 23, 42, 0.95);
-  border-color: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-}
-
-.modal-close {
-  position: absolute;
-  top: 16px;
-  right: 16px;
-  z-index: 10;
-  background: rgba(0, 0, 0, 0.3);
-  backdrop-filter: blur(8px);
-  border: none;
-  color: white;
-  cursor: pointer;
-  padding: 8px;
-  border-radius: 50%;
-  transition: background 0.2s;
-}
-.modal-close:hover { background: rgba(0, 0, 0, 0.5); }
-
-/* Cover */
-.modal-cover {
-  position: relative;
-  width: 100%;
-  height: 160px;
-  overflow: hidden;
-  border-radius: 32px 32px 0 0;
-}
-@media (min-width: 640px) {
-  .modal-cover { height: 220px; }
-}
-.modal-cover-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 1s ease;
-}
-.modal-cover:hover .modal-cover-img {
-  transform: scale(1.05);
-}
-.modal-cover-default {
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(135deg, #3b82f6 0%, #60a5fa 50%, #93c5fd 100%);
-}
-.modal-cover-overlay {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(to top, rgba(0, 0, 0, 0.5) 0%, transparent 60%);
-}
-
-/* Header */
-.modal-header {
-  text-align: center;
-  padding: 0 24px;
-  margin-top: -48px;
-  position: relative;
-  z-index: 2;
-}
-.modal-avatar {
-  width: 96px;
-  height: 96px;
-  border-radius: 50%;
-  overflow: hidden;
-  margin: 0 auto;
-  border: 4px solid white;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
-}
-.is-night .modal-avatar { border-color: #1e293b; }
-.modal-avatar img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-.modal-avatar-placeholder {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #3b82f6, #60a5fa);
-  color: white;
-  font-size: 36px;
-  font-weight: 700;
-}
-
-.modal-name {
-  font-size: 1.6rem;
-  font-weight: 900;
-  color: #1e293b;
-  margin: 14px 0 6px;
-}
-.is-night .modal-name { color: #e2e8f0; }
-
-.modal-subtitle {
-  font-size: 13px;
-  color: #3b82f6;
-  letter-spacing: 0.05em;
-  margin: 0 0 20px;
-}
-.is-night .modal-subtitle { color: #60a5fa; }
-
-/* Tabs */
-.modal-tabs {
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-  padding: 0 24px;
-  margin-bottom: 20px;
-}
-.tab-btn {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 20px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-  border-radius: 24px;
-  background: rgba(255, 255, 255, 0.5);
-  color: #64748b;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.25s ease;
-}
-.is-night .tab-btn {
-  background: rgba(30, 41, 59, 0.5);
-  border-color: rgba(255, 255, 255, 0.06);
-  color: #94a3b8;
-}
-.tab-btn:hover { color: #3b82f6; }
-.tab-btn.active {
-  background: #3b82f6;
-  color: white;
-  border-color: #3b82f6;
-  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
-}
-
-/* Body */
-.modal-body {
-  padding: 0 24px 28px;
-}
-.tab-content--activity {
-  padding-bottom: 260px;
-}
-
-.fade-in {
-  animation: fadeIn 0.3s ease both;
-}
-@keyframes fadeIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
 /* Bio content */
 .bio-content {
   font-size: 14px;
@@ -1176,29 +984,7 @@ onUnmounted(() => {
   font-family: monospace;
 }
 
-/* Transition */
-.modal-enter-active, .modal-leave-active { transition: opacity 0.3s ease; }
-.modal-enter-from, .modal-leave-to { opacity: 0; }
-.modal-enter-active .modal-container { animation: modalSlideIn 0.3s ease; }
-.modal-leave-active .modal-container { animation: modalSlideOut 0.2s ease; }
-@keyframes modalSlideIn {
-  from { opacity: 0; transform: translateY(20px) scale(0.96); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-@keyframes modalSlideOut {
-  from { opacity: 1; transform: translateY(0) scale(1); }
-  to { opacity: 0; transform: translateY(20px) scale(0.96); }
-}
-
 @media (max-width: 640px) {
-  .modal-overlay { padding: 10px; }
-  .modal-container { max-height: 90vh; border-radius: 24px; }
-  .modal-cover { border-radius: 24px 24px 0 0; }
-  .modal-header { padding: 0 16px; }
-  .modal-avatar { width: 72px; height: 72px; }
-  .modal-name { font-size: 1.3rem; margin-top: 10px; }
-  .modal-tabs { padding: 0 16px; }
-  .modal-body { padding: 0 16px 20px; }
   .search-row { flex-wrap: wrap; }
   .search-input-wrap { flex: 1 1 100%; }
   .ai-search-btn, .filter-toggle-btn { flex: 1; }
@@ -1208,3 +994,4 @@ onUnmounted(() => {
   .page-btn { padding: 6px 10px; font-size: 11px; }
 }
 </style>
+<style scoped src="../styles/profile-book.css"></style>

@@ -16,6 +16,7 @@
     "dompurify": "^3.4.11",
     "echarts": "^6.1.0",
     "element-plus": "^2.14.2",
+    "gsap": "3.13.0",
     "highlight.js": "^11.11.1",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",

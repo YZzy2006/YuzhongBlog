@@ -22,12 +22,18 @@
         </div>
         <template v-if="editLang === 'zh'">
           <el-input v-model="form.title" :placeholder="$t('adminArticleEdit.titlePlaceholder')" class="title-input" />
-          <MdEditor v-model="form.contentMd" :theme="'light'" class="md-editor-fill" @onUploadImg="onUploadImg" />
         </template>
         <template v-else>
           <el-input v-model="form.titleEn" :placeholder="$t('adminArticleEdit.titleEnPlaceholder')" class="title-input" />
-          <MdEditor v-model="form.contentMdEn" :theme="'light'" class="md-editor-fill" @onUploadImg="onUploadImg" />
         </template>
+        <KeepAlive>
+          <MdEditor v-if="editLang === 'zh'" key="zh" ref="contentEditor"
+            v-model="form.contentMd" :theme="'light'" class="md-editor-fill"
+            @onFocus="rememberBodyFocus" @onUploadImg="onUploadImg" />
+          <MdEditor v-else key="en" ref="contentEditor"
+            v-model="form.contentMdEn" :theme="'light'" class="md-editor-fill"
+            @onFocus="rememberBodyFocus" @onUploadImg="onUploadImg" />
+        </KeepAlive>
       </div>
 
       <div class="editor-sidebar">
@@ -90,6 +96,14 @@
             </template>
             <FileUpload v-else endpoint="/admin/upload/cover" @uploaded="onCoverUploaded" style="height: 180px" />
           </div>
+        </el-card>
+
+        <el-card shadow="never" class="body-image-card">
+          <template #header><span style="font-weight: 600; font-size: 14px">{{ $t('adminArticleEdit.bodyImages') }}</span></template>
+          <FileUpload endpoint="/admin/upload/image" style="height: 180px"
+            @upload-start="beginBodyImageUpload" @uploaded="insertBodyImage"
+            @upload-end="endBodyImageUpload" />
+          <p class="body-image-hint">{{ $t('adminArticleEdit.bodyImagesHint') }}</p>
         </el-card>
       </div>
     </div>
@@ -327,6 +341,7 @@ import { useAuthStore } from '../../stores/auth'
 import { aiEditorStream } from '../../utils/ai'
 import { stripMarkdown } from '../../utils/stripMarkdown'
 import FileUpload from '../../components/FileUpload.vue'
+import { trackImageInsertion } from '../../utils/editorImageInsertion'
 import CopyButton from '../../components/CopyButton.vue'
 const CustomPresetManager = defineAsyncComponent(() => import('../../components/ai/CustomPresetManager.vue'))
 const TemplateManager = defineAsyncComponent(() => import('../../components/ai/TemplateManager.vue'))
@@ -420,6 +435,50 @@ const form = reactive({
   coverImage: '', slug: '', categoryId: null, tagIds: [], cardStyle: 0, authorNotes: ''
 })
 const editLang = ref('zh') // 'zh' or 'en'
+const contentEditor = ref(null)
+const focusedBodyEditors = new WeakSet()
+let bodyImageUpload = null
+
+function rememberBodyFocus() {
+  const view = contentEditor.value?.getEditorView()
+  if (view) focusedBodyEditors.add(view)
+}
+
+function beginBodyImageUpload() {
+  const view = contentEditor.value?.getEditorView()
+  if (!view) return
+  bodyImageUpload = {
+    language: editLang.value,
+    view,
+    bookmark: trackImageInsertion(view, !focusedBodyEditors.has(view))
+  }
+}
+
+function insertBodyImage(result) {
+  const target = bodyImageUpload
+  if (!target || typeof result?.url !== 'string' || !result.url) return
+  const position = target.bookmark.position()
+  const url = result.url.replace(/[<>\s]/g, char => encodeURIComponent(char))
+  const markdown = `\n\n![${t('adminArticleEdit.bodyImageAlt')}](<${url}>)\n\n`
+  // Dispatch to the captured language, retaining native undo and any edits during upload.
+  target.view.dispatch({
+    changes: { from: position, insert: markdown },
+    selection: { anchor: position + markdown.length },
+    userEvent: 'input'
+  })
+  if (editLang.value === target.language) {
+    nextTick(() => {
+      if (contentEditor.value?.getEditorView() === target.view) target.view.focus()
+    })
+  }
+  ElMessage.success(t('adminArticleEdit.bodyImageInserted'))
+}
+
+function endBodyImageUpload() {
+  bodyImageUpload?.bookmark.clear()
+  bodyImageUpload = null
+}
+
 
 // === AI Assist ===
 const WRITING_SYSTEM_PROMPT = `你是一个专业技术博客写作助手。你的职责是帮助作者撰写、润色、续写、翻译和优化技术博客文章。
@@ -918,6 +977,7 @@ function onGlobalKeydown(e) {
 onMounted(() => document.addEventListener('keydown', onGlobalKeydown))
 onUnmounted(() => {
   document.removeEventListener('keydown', onGlobalKeydown)
+  bodyImageUpload = null
   if (abortFn) { abortFn(); abortFn = null }
   if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null }
 })
@@ -993,7 +1053,7 @@ async function doSave(status) {
       articleId = result.id
     }
     if (status === 1) {
-      await request.patch(`/admin/articles/${articleId}/status?status=1`)
+      await request.post(`/admin/articles/${articleId}/status?status=1`)
     }
     if (status === 1 && authStore.role === 'admin') {
       ElMessage.success(t('adminArticleEdit.pendingReviewSuccessMsg'))
@@ -1092,6 +1152,15 @@ onMounted(loadCustomPresets)
 .md-editor-fill {
   flex: 1;
   min-height: 0;
+}
+.body-image-card {
+  margin-top: 12px;
+}
+.body-image-hint {
+  margin: 10px 0 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  line-height: 1.6;
 }
 .editor-sidebar {
   width: 280px;

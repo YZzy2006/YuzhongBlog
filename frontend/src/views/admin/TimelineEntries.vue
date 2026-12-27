@@ -668,7 +668,7 @@ async function toggleStatus(entry) {
   if (pendingIds.has(entry.id)) return
   pendingIds.add(entry.id)
   try {
-    const res = await request.patch(`/admin/timeline-entries/${entry.id}/status`)
+    const res = await request.post(`/admin/timeline-entries/${entry.id}/status`)
     entry.status = res.status
     ElMessage.success(res.status === 'PUBLISHED' ? t('adminTimeline.publishedSuccess') : t('adminTimeline.unpublishedSuccess'))
   } catch (e) {
@@ -710,7 +710,7 @@ async function bulkToggleStatus() {
     )
   } catch { return }
   const results = await Promise.allSettled(selectedIds.value.map(id =>
-    request.patch(`/admin/timeline-entries/${id}/status`)
+    request.post(`/admin/timeline-entries/${id}/status`)
   ))
   const succeeded = results.filter(r => r.status === 'fulfilled').length
   const failed = results.filter(r => r.status === 'rejected').length

@@ -273,7 +273,7 @@ async function toggleStatus(article) {
     const oldStatus = article.status
     const newStatus = oldStatus === 1 ? 0 : 1
     try {
-      await request.patch(`/admin/articles/${article.id}/status?status=${newStatus}`)
+      await request.post(`/admin/articles/${article.id}/status?status=${newStatus}`)
       // admin发布→后端设为待审核(3)，super_admin发布→直接发布(1)
       if (newStatus === 1 && authStore.role === 'admin' && oldStatus !== 1) {
         article.status = 3
@@ -304,7 +304,7 @@ async function toggleTop(article) {
   try {
     const newTop = article.isTop ? 0 : 1
     try {
-      await request.patch(`/admin/articles/${article.id}/top?isTop=${newTop}`)
+      await request.post(`/admin/articles/${article.id}/top?isTop=${newTop}`)
       article.isTop = newTop
       ElMessage.success(newTop ? t('adminArticles.topSuccess') : t('adminArticles.cancelTopSuccess'))
     } catch (e) {
@@ -321,7 +321,7 @@ async function toggleFeatured(article) {
   try {
     const newVal = article.isFeatured ? 0 : 1
     try {
-      await request.patch(`/admin/articles/${article.id}/featured?isFeatured=${newVal}`)
+      await request.post(`/admin/articles/${article.id}/featured?isFeatured=${newVal}`)
       article.isFeatured = newVal
       ElMessage.success(newVal ? t('adminArticles.featuredSuccess') : t('adminArticles.cancelFeaturedSuccess'))
     } catch (e) {

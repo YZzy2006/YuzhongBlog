@@ -1,0 +1,65 @@
+@media print { .editions { display:none } }
+@media screen {
+  .reading-actions .editions {
+    display:flex; align-items:center; background:#081e32d9; color:#fff; border:1px solid #fffa;
+    padding:3px; border-radius:28px; max-width:100%; gap:3px; text-shadow:none;
+  }
+  .editions button {
+    display:flex; align-items:center; gap:6px; padding:8px 15px; background:none; border:0;
+    font:500 14px/1.3 system-ui; border-radius:22px; cursor:pointer; color:inherit;
+  }
+  .editions button:hover { background:#fff2 }
+  .editions button[aria-pressed=true] { background:#ffe4b3; color:#132e3e }
+  .editions button:focus-visible { outline:2px solid #73e5dc; outline-offset:2px }
+  body.focus-reading .editions { display:none }
+
+  /* Book setting keeps its own measure, within the width chosen by the reader. */
+  .is-section .main [data-edition=paper] .article-detail {
+    max-width:min(100%,var(--reading-max-width),1150px);
+    --surface:#fbf4e5; --ink:#392f28; --muted:#66594b; --tint:#964a29; --line:#87604138; --glint:#9b5b2712;
+  }
+  .is-section.night .main [data-edition=paper] .article-detail {
+    --surface:#292422; --ink:#f4e6cd; --muted:#cebaa4; --tint:#f9bf80; --line:#d2aa7842; --glint:#efb57710;
+  }
+  .is-section .main [data-edition=paper] .article-detail .article-card {
+    border-radius:6px; box-shadow:0 4px var(--surface),0 5px #b29973,0 8px var(--surface),0 9px #897453,0 16px 38px #05142738;
+  }
+  .is-section .main [data-edition=paper] .article-body {
+    background:linear-gradient(90deg,#75451c12,transparent 5%,transparent 96%,#75451c0d),
+      repeating-linear-gradient(12deg,transparent 0 3px,#996e4310 4px),var(--surface);
+  }
+  .is-section .main [data-edition=paper] .article-body :is(h2,h3) { font-family:Georgia,STSong,SimSun,serif }
+  .is-section .main [data-edition=paper] .article-body h2::before { border-radius:0; height:.52em; width:.52em; transform:rotate(45deg); top:.5em }
+  body:not(.focus-reading) .is-section .main [data-edition=paper] .article-detail > .story-heading {
+    text-align:center; align-items:center; min-height:320px; padding-bottom:56px;
+  }
+  body:not(.focus-reading) .is-section [data-edition=paper] .article-detail > .story-heading::before {
+    background:linear-gradient(#0e1d2c8a,#121b24cf 65%,transparent);
+  }
+  .is-section .main [data-edition=paper] .story-heading h1 { font-family:Georgia,STSong,SimSun,serif; letter-spacing:.05em }
+  .is-section .main [data-edition=paper] .article-body :is(.md-editor-preview,.content) { background:transparent; color:var(--ink) }
+  .is-section .main [data-edition=paper] .article-detail .toc-card { border-radius:4px; background:var(--surface); border-color:var(--line) }
+  .is-section .main [data-edition=magazine] .article-card { border-radius:2px; border-top:4px solid var(--tint) }
+  .is-section .main [data-edition=magazine] .article-body h2 { padding:0 0 .45em; border-bottom:1px solid var(--line) }
+  .is-section .main [data-edition=magazine] .article-body h2::before { display:none }
+  .is-section .main [data-edition=magazine] .story-heading h1 { font-weight:900; text-wrap:balance }
+  @media(min-width:901px) {
+    body:not(.focus-reading) .is-section .main [data-edition=magazine] .article-detail > .story-heading {
+      min-height:clamp(440px,34vw,650px); padding-bottom:60px; justify-content:center;
+    }
+    body:not(.focus-reading) .is-section .main [data-edition=magazine] .story-heading > :is(h1,.meta,.tags) { max-width:52% }
+    body:not(.focus-reading) .is-section .main [data-edition=magazine] .article-detail > .story-heading .article-cover {
+      left:auto; width:60%; height:113%; mask-image:linear-gradient(transparent,#000 22%,#000 70%,transparent);
+      clip-path:polygon(26% 0,100% 0,100% 100%,0 100%);
+    }
+    body:not(.focus-reading) .is-section [data-edition=magazine] .article-detail > .story-heading::before {
+      background:linear-gradient(108deg,#071f33 40%,#0e2738a6 52%,transparent 67%),linear-gradient(#091d338a,transparent 40%);
+    }
+  }
+  @media(max-width:760px) {
+    .reading-actions .editions { order:3; margin:10px auto 0; flex:0 0 100%; justify-content:space-around }
+    .editions button { justify-content:center; font-size:13px; padding:8px 4px; gap:4px; flex:1 }
+    .is-section .main [data-edition=magazine] .story-heading h1 { border-left:4px solid #ffcc84; padding-left:12px }
+  }
+  @media(max-width:380px){ .editions svg { display:none } }
+}

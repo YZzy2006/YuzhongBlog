@@ -544,7 +544,7 @@ async function bulkToggleStatus() {
     )
   } catch { return }
   const results = await Promise.allSettled(selectedIds.value.map(id =>
-    request.patch(`/admin/announcements/${id}/toggle`)
+    request.post(`/admin/announcements/${id}/toggle`)
   ))
   const succeeded = results.filter(r => r.status === 'fulfilled').length
   const failed = results.filter(r => r.status === 'rejected').length
@@ -622,7 +622,7 @@ async function toggleActive(item) {
   if (pendingIds.has(item.id)) return
   pendingIds.add(item.id)
   try {
-    await request.patch(`/admin/announcements/${item.id}/toggle`)
+    await request.post(`/admin/announcements/${item.id}/toggle`)
     ElMessage.success(item.active ? t('adminAnnouncements.disabledSuccess') : t('adminAnnouncements.enabledSuccess'))
     load()
   } catch (e) {

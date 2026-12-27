@@ -1,5 +1,5 @@
 <template>
-  <div class="article-detail-wrapper" :style="readingStyles"
+  <div class="article-detail-wrapper" :data-edition="readingPrefs.edition" :style="readingStyles"
     @touchstart.passive="onTouchStart"
     @touchmove="onTouchMove"
     @touchend.passive="onTouchEnd"
@@ -12,31 +12,42 @@
     <div class="article-detail" v-if="article"
       :style="{ transform: swipeOffset ? `translateX(${swipeOffset}px)` : undefined, transition: swipeAnimating ? 'transform 0.3s cubic-bezier(0.25, 0.46, 0.45, 0.94)' : 'none' }"
     >
+      <header class="article-header story-heading">
+        <ArticleCover :custom="article.coverImage" :preset="readingCover(article)" />
+        <div class="reading-actions">
+          <router-link class="story-back" to="/articles">← {{ $t('articles.title') }}</router-link>
+          <div class="editions" role="group" :aria-label="isEn ? 'Reading layout' : '阅读版式'">
+            <button v-for="mode in editions" :key="mode.id" type="button"
+              :aria-pressed="readingPrefs.edition===mode.id" @click="readingPrefs.edition=mode.id">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true">
+                <path :d="mode.icon"/>
+              </svg>
+              {{ isEn ? mode.en : mode.zh }}
+            </button>
+          </div>
+          <ReadingFocus />
+        </div>
+        <h1>{{ currentTitle }}</h1>
+        <div class="meta">
+          <span v-if="article.categoryName" class="meta-category">{{ article.categoryName }}</span>
+          <span class="meta-dot">&middot;</span>
+          <span>{{ relativeDate(article.createdAt) }}</span>
+          <span class="meta-dot">&middot;</span>
+          <span>{{ article.viewCount }} {{ $t('article.reads') }}</span>
+          <span class="meta-dot">&middot;</span>
+          <span>{{ currentReadingTime }} {{ $t('article.minRead') }}</span>
+          <ReadingTimer />
+        </div>
+        <div class="tags" v-if="article.tags?.length">
+          <span v-for="tag in article.tags" :key="tag.id" class="tag">{{ tag.name }}</span>
+        </div>
+      </header>
       <div class="article-layout">
         <!-- Main article card -->
         <div class="article-card">
-          <div v-if="article.coverImage" class="article-cover">
-            <img :src="ossImg(article.coverImage)" :alt="currentTitle" loading="lazy" decoding="async" @error="$event.target.parentElement.style.display='none'" />
-          </div>
-
-          <header class="article-header">
-            <h1>{{ currentTitle }}</h1>
-            <div class="meta">
-              <span v-if="article.categoryName" class="meta-category">{{ article.categoryName }}</span>
-              <span class="meta-dot">&middot;</span>
-              <span>{{ relativeDate(article.createdAt) }}</span>
-              <span class="meta-dot">&middot;</span>
-              <span>{{ article.viewCount }} {{ $t('article.reads') }}</span>
-              <span class="meta-dot">&middot;</span>
-              <span>{{ currentReadingTime }} {{ $t('article.minRead') }}</span>
-            </div>
-            <div class="tags" v-if="article.tags?.length">
-              <span v-for="tag in article.tags" :key="tag.id" class="tag">{{ tag.name }}</span>
-            </div>
-          </header>
-
           <div class="article-body" ref="bodyRef">
-            <MdPreview v-if="articleContentMd" :modelValue="articleContentMd" />
+            <ExtendedPreview v-if="articleContentMd && needsExtensions" :modelValue="articleContentMd" />
+            <MdPreview v-else-if="articleContentMd" :modelValue="articleContentMd" no-mermaid no-katex no-echarts />
             <div v-else-if="article.contentHtml" class="content" ref="contentRef" v-html="safeContentHtml"></div>
           </div>
 
@@ -64,6 +75,9 @@
                 </div>
                 <span class="like-count-text">{{ article.likeCount || 0 }}</span>
               </div>
+              <button class="share-btn" :class="{ 'fav-active': isFav }" @click="toggleFav" :title="$t('article.favorite')" :aria-label="$t('article.favorite')">
+                <svg width="18" height="18" viewBox="0 0 24 24" :fill="isFav ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+              </button>
               <button class="share-btn" @click="shareArticle" :title="$t('article.share')" :aria-label="$t('article.share')">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
                 <span v-if="shareCopied" class="share-copied-text">{{ $t('article.linkCopied') }}</span>
@@ -206,7 +220,7 @@
               <button class="author-notes-close" @click="authorNotesVisible = false">&times;</button>
             </div>
             <div class="author-notes-popup-body">
-              <MdPreview :modelValue="article.authorNotes" previewTheme="github" :codeFoldable="false" />
+              <ExtendedPreview :modelValue="article.authorNotes" previewTheme="github" :codeFoldable="false" />
             </div>
           </div>
         </div>
@@ -295,12 +309,17 @@
 </template>
 
 <script setup>
+import { useReadingMark, bookmark } from '../composables/useReadingMark'
+import ReadingFocus from '../components/ReadingFocus.vue'
+import ReadingTimer from '../components/ReadingTimer.vue'
 import { ref, computed, onMounted, onUnmounted, nextTick, watch, defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import 'md-editor-v3/lib/preview.css'
-import '../utils/mdEditorConfig'
-import { ossImg } from '../utils/oss'
+import '../utils/markdownHighlight'
+import ExtendedPreview from '../components/LazyPreview'
+import ArticleCover from '../components/ArticleCover.vue'
+import { readingCover } from '../utils/articleCovers'
 
 const MdPreview = defineAsyncComponent(() =>
   import('md-editor-v3').then(m => m.MdPreview)
@@ -310,6 +329,7 @@ import request from '../utils/request'
 import { relativeDate, readingTime } from '../utils/date'
 import { stripMarkdown } from '../utils/stripMarkdown'
 import FanActions from '../components/FanActions.vue'
+import { useFavorites } from '../composables/useFavorites'
 
 const route = useRoute()
 const { t, locale } = useI18n()
@@ -317,6 +337,9 @@ const isEn = computed(() => locale.value === 'en-US')
 const article = ref(null)
 const liked = ref(false)
 const likeLoading = ref(false)
+const { isFavorite, toggle: toggleFavorite } = useFavorites()
+const isFav = computed(() => article.value ? isFavorite(article.value.id) : false)
+function toggleFav() { if (article.value) toggleFavorite(article.value) }
 const authorNotesVisible = ref(false)
 const settingsOpen = ref(false)
 const bodyRef = ref(null)
@@ -418,21 +441,33 @@ function onTouchEnd() {
 }
 
 // Reading preferences
-const DEFAULT_PREFS = { fontSize: 16, lineHeight: 1.75, letterSpacing: 0, paragraphSpacing: 1, contentWidth: 1450, fontFamily: 'system' }
+const editions = [
+  { id:'classic', zh:'经典', en:'Classic', icon:'M1 2h14v5H1zM1 10h14M1 13h10' },
+  { id:'paper', zh:'书页', en:'Book', icon:'M1 3Q5 2 8 4Q11 2 15 3V13Q11 12 8 14Q5 12 1 13ZM8 4v10' },
+  { id:'magazine', zh:'杂志', en:'Magazine', icon:'M1 2h6v12H1zM9 3h6M9 6h6M9 9h6M9 12h4' }
+]
+const DEFAULT_PREFS = { edition:'classic', fontSize: 16, lineHeight: 1.75, letterSpacing: 0, paragraphSpacing: 1, contentWidth: 1450, fontFamily: 'system' }
 const readingPrefs = ref({ ...DEFAULT_PREFS })
 
 function loadReadingPrefs() {
   try {
     const saved = localStorage.getItem('article_reading_prefs')
-    if (saved) readingPrefs.value = { ...DEFAULT_PREFS, ...JSON.parse(saved) }
+    if (saved) {
+      const prefs = { ...DEFAULT_PREFS, ...JSON.parse(saved) }
+      if (!editions.some(mode => mode.id === prefs.edition)) prefs.edition = 'classic'
+      readingPrefs.value = prefs
+    }
   } catch {}
 }
 let savePrefsTimer = null
+function commitPrefs() {
+  clearTimeout(savePrefsTimer)
+  savePrefsTimer = null
+  try { localStorage.setItem('article_reading_prefs', JSON.stringify(readingPrefs.value)) } catch { /* private storage */ }
+}
 function saveReadingPrefs() {
   clearTimeout(savePrefsTimer)
-  savePrefsTimer = setTimeout(() => {
-    localStorage.setItem('article_reading_prefs', JSON.stringify(readingPrefs.value))
-  }, 300)
+  savePrefsTimer = setTimeout(commitPrefs, 300)
 }
 function resetReadingPrefs() {
   readingPrefs.value = { ...DEFAULT_PREFS }
@@ -451,12 +486,50 @@ const readingStyles = computed(() => ({
   '--reading-letter-spacing': readingPrefs.value.letterSpacing + 'px',
   '--reading-paragraph-spacing': readingPrefs.value.paragraphSpacing + 'rem',
   '--reading-max-width': readingPrefs.value.contentWidth + 'px',
-  '--reading-font-family': FONT_MAP[readingPrefs.value.fontFamily] || FONT_MAP.system
+  '--reading-font-family': readingPrefs.value.edition === 'paper' && readingPrefs.value.fontFamily === 'system'
+    ? 'Georgia, "Songti SC", "Noto Serif CJK SC", SimSun, serif'
+    : FONT_MAP[readingPrefs.value.fontFamily] || FONT_MAP.system
 }))
 
 watch(readingPrefs, saveReadingPrefs, { deep: true })
+watch(() => readingPrefs.value.edition, () => {
+  commitPrefs()
+  onScroll()
+}, { flush:'post' })
 
-function printArticle() { window.print() }
+// 打印时移除 body-night class → global 深色规则全部失效，页面即浅色模式（黑字白底）。
+// 代码块是 md-editor 固定深色主题（atom-one-dark），不受 body-night 控制，需额外强制浅底深字。
+// afterprint 恢复原主题。不依赖 @media print，beforeprint 事件对所有打印方式生效。
+let printWasNight = false
+function applyPrintStyles() {
+  printWasNight = document.body.classList.contains('body-night')
+  document.body.classList.remove('body-night')
+  document.querySelectorAll('.md-editor-preview pre, .content pre').forEach(pre => {
+    pre.style.setProperty('background-color', '#f8f9fa', 'important')
+    pre.style.setProperty('border', '1px solid #d1d5db', 'important')
+    const code = pre.querySelector('code')
+    if (code) code.style.setProperty('background-color', '#f8f9fa', 'important')
+    pre.querySelectorAll('span').forEach(s => s.style.setProperty('color', '#1a1a1a', 'important'))
+  })
+}
+function restorePrintStyles() {
+  if (printWasNight) document.body.classList.add('body-night')
+  document.querySelectorAll('.md-editor-preview pre, .content pre').forEach(pre => {
+    pre.style.removeProperty('background-color')
+    pre.style.removeProperty('border')
+    const code = pre.querySelector('code')
+    if (code) code.style.removeProperty('background-color')
+    pre.querySelectorAll('span').forEach(s => s.style.removeProperty('color'))
+  })
+}
+function printArticle() {
+  applyPrintStyles()
+  window.print()
+  setTimeout(restorePrintStyles, 100)
+}
+// 覆盖所有打印方式（Ctrl+P / 菜单打印 / 打印按钮）
+window.addEventListener('beforeprint', applyPrintStyles)
+window.addEventListener('afterprint', restorePrintStyles)
 
 // Download / Export
 const downloadMenuOpen = ref(false)
@@ -663,6 +736,9 @@ const articleContentMd = computed(() => {
   return isEn.value && a.contentMdEn ? a.contentMdEn : (a.contentMd || '')
 })
 
+// Keep the normal code/article path light. Ambiguous math delimiters use the full renderer.
+const needsExtensions = computed(() => /mermaid|echarts|\$|\\[([]|\\begin\{/i.test(articleContentMd.value))
+
 const currentTitle = computed(() => articleTitle(article.value))
 
 // 动态浏览器标签页标题（配合 OG 分享卡片）
@@ -679,8 +755,10 @@ const currentReadingTime = computed(() => {
 const readProgress = ref(0)
 function updateProgress() {
   const scrollTop = window.scrollY
-  const docHeight = document.documentElement.scrollHeight - window.innerHeight
-  readProgress.value = docHeight > 0 ? Math.min(100, (scrollTop / docHeight) * 100) : 0
+  const body = bodyRef.value
+  if (!body) return
+  const end = body.getBoundingClientRect().bottom + scrollTop - window.innerHeight
+  readProgress.value = end > 0 ? Math.max(0, Math.min(100, scrollTop * 100 / end)) : 100
 }
 
 // === 7. Back to top ===
@@ -691,6 +769,7 @@ function scrollToTop() {
 // === 2. TOC & 5. Heading anchors ===
 const headings = ref([])
 const activeHeading = ref('')
+useReadingMark(article, currentTitle, readProgress, activeHeading)
 const contentRef = ref(null)
 const headingElements = [] // cached DOM elements
 const injectedElements = [] // track injected DOM for cleanup
@@ -698,7 +777,7 @@ const copyTimers = [] // track setTimeout for cleanup
 
 function getContentContainer() {
   // For HTML articles, use the ref; for MdPreview articles, query the rendered container
-  return contentRef.value || document.querySelector('.md-editor-preview')
+  return contentRef.value || bodyRef.value?.querySelector('.md-editor-preview')
 }
 
 function waitForContentContainer(maxWait = 5000) {
@@ -721,7 +800,7 @@ async function buildToc() {
   cleanupInjected()
   clearTimeout(tocRetryTimer)
   const container = await waitForContentContainer()
-  if (!container) return
+  if (!container || !bodyRef.value?.contains(container)) return
   const elements = container.querySelectorAll('h2, h3')
   const result = []
   headingElements.length = 0
@@ -750,26 +829,39 @@ async function buildToc() {
     headingElements.push(el) // cache DOM reference
     result.push({ id, text: el.textContent.replace('#', '').trim(), level: el.tagName.toLowerCase() })
   })
+  if (container.firstElementChild?.tagName === 'H1' &&
+      container.firstElementChild.textContent.trim() === currentTitle.value.trim()) {
+    container.firstElementChild.classList.add('title-repeat')
+  }
   headings.value = result
+  await nextTick()
+  if (route.query.resume && bookmark.value?.id === article.value?.id) {
+    const mark = bookmark.value
+    if (mark.heading && headingElements.some(el => el.id === mark.heading)) scrollToHeading(mark.heading)
+    else if (bodyRef.value) {
+      const end = bodyRef.value.getBoundingClientRect().bottom + scrollY - innerHeight
+      window.scrollTo({ top: end * mark.percent / 100, behavior:'instant' })
+    }
+  }
+  onScroll()
   updateActiveHeading()
 }
 
 function scrollToHeading(id) {
   const el = document.getElementById(id)
   if (el) {
-    const offset = 80
+    const offset = 92
     const y = el.getBoundingClientRect().top + window.scrollY - offset
-    window.scrollTo({ top: y, behavior: 'smooth' })
+    window.scrollTo({ top: y, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'instant' : 'smooth' })
   }
 }
 
 function updateActiveHeading() {
-  const scrollY = window.scrollY + 100
   let current = ''
   for (const el of headingElements) {
-    if (el.offsetTop <= scrollY) {
+    if (el.getBoundingClientRect().top <= 106) {
       current = el.id
-    }
+    } else break
   }
   activeHeading.value = current
 }
@@ -789,7 +881,7 @@ async function addCopyButtons() {
   clearTimeout(copyRetryTimer)
   ensureCodeBlockScrollStyle()
   const container = await waitForContentContainer()
-  if (!container) return
+  if (!container || !bodyRef.value?.contains(container)) return
   container.querySelectorAll('pre').forEach(pre => {
     // Add vertical scroll for long code blocks (>10 lines)
     const codeEl = pre.querySelector('code')
@@ -847,6 +939,7 @@ async function loadArticle(slug) {
   clearTimeout(tocRetryTimer)
   clearTimeout(copyRetryTimer)
   try {
+    readProgress.value = 0
     article.value = null
     loadError.value = false
     headings.value = []
@@ -914,7 +1007,7 @@ onUnmounted(() => {
     cancelAnimationFrame(scrollRaf)
     scrollRaf = null
   }
-  clearTimeout(savePrefsTimer)
+  if (savePrefsTimer) commitPrefs()
   clearTimeout(tocRetryTimer)
   clearTimeout(copyRetryTimer)
   cleanupInjected()
@@ -1541,7 +1634,7 @@ async function handleLike() {
   .article-header h1 { font-size: 1.35rem; line-height: 1.4; }
   .meta { font-size: 0.78rem; flex-wrap: wrap; gap: 0.25rem 0.5rem; }
   /* Cover image full-bleed */
-  .article-cover { border-radius: 0; max-height: 200px; }
+  .article-header .article-cover { border-radius: 0; max-height: 200px; }
   /* Body */
   .article-body { padding: 0.75rem; }
   .article-body .content,
@@ -2317,16 +2410,71 @@ async function handleLike() {
   .content pre,
   .md-editor-preview pre {
     page-break-inside: avoid;
-    background: #1e1e2e !important;
-    color: #cdd6f4 !important;
-    border: 1px solid #333 !important;
+    background: #f8f9fa !important;
+    color: #1a1a1a !important;
+    border: 1px solid #d1d5db !important;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
   .content pre code,
   .md-editor-preview pre code {
-    color: #cdd6f4 !important;
+    color: #1a1a1a !important;
     background: none !important;
+  }
+  /* 覆盖代码块内所有语法高亮 token 为深色，保证打印可读（深色主题 token 是浅色会看不清） */
+  .content pre code *,
+  .md-editor-preview pre code * {
+    color: #1a1a1a !important;
+    background: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  /* 保留关键语法高亮（GitHub 浅色系，白底可读） */
+  .content pre code .hljs-comment,
+  .content pre code .hljs-quote,
+  .md-editor-preview pre code .hljs-comment,
+  .md-editor-preview pre code .hljs-quote {
+    color: #6a737d !important;
+  }
+  .content pre code .hljs-keyword,
+  .content pre code .hljs-selector-tag,
+  .content pre code .hljs-literal,
+  .content pre code .hljs-type,
+  .md-editor-preview pre code .hljs-keyword,
+  .md-editor-preview pre code .hljs-selector-tag,
+  .md-editor-preview pre code .hljs-literal,
+  .md-editor-preview pre code .hljs-type {
+    color: #d73a49 !important;
+  }
+  .content pre code .hljs-string,
+  .content pre code .hljs-regexp,
+  .content pre code .hljs-addition,
+  .content pre code .hljs-attribute,
+  .content pre code .hljs-variable,
+  .md-editor-preview pre code .hljs-string,
+  .md-editor-preview pre code .hljs-regexp,
+  .md-editor-preview pre code .hljs-addition,
+  .md-editor-preview pre code .hljs-attribute,
+  .md-editor-preview pre code .hljs-variable {
+    color: #032f62 !important;
+  }
+  .content pre code .hljs-number,
+  .content pre code .hljs-symbol,
+  .content pre code .hljs-bullet,
+  .content pre code .hljs-built_in,
+  .md-editor-preview pre code .hljs-number,
+  .md-editor-preview pre code .hljs-symbol,
+  .md-editor-preview pre code .hljs-bullet,
+  .md-editor-preview pre code .hljs-built_in {
+    color: #005cc5 !important;
+  }
+  .content pre code .hljs-title,
+  .content pre code .hljs-section,
+  .content pre code .hljs-name,
+  .md-editor-preview pre code .hljs-title,
+  .md-editor-preview pre code .hljs-section,
+  .md-editor-preview pre code .hljs-name {
+    color: #6f42c1 !important;
   }
   .content code:not(pre code),
   .md-editor-preview code:not(pre code) {
@@ -2359,6 +2507,98 @@ async function handleLike() {
   }
   .content img,
   .md-editor-preview img { max-width: 100%; }
+
+  /* ===== 6. 颜色强制覆盖（深色模式打印清晰可读） ===== */
+  .article-detail-wrapper .article-body *,
+  .article-detail-wrapper .article-body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  /* 正文/标题/列表/引用/表格 一律深色文字 */
+  .article-detail-wrapper .article-body .content,
+  .article-detail-wrapper .article-body .md-editor-preview,
+  .article-detail-wrapper .article-body .content p,
+  .article-detail-wrapper .article-body .md-editor-preview p,
+  .article-detail-wrapper .article-body .content li,
+  .article-detail-wrapper .article-body .md-editor-preview li,
+  .article-detail-wrapper .article-body .content strong,
+  .article-detail-wrapper .article-body .md-editor-preview strong,
+  .article-detail-wrapper .article-body .content em,
+  .article-detail-wrapper .article-body .md-editor-preview em,
+  .article-detail-wrapper .article-body .content td,
+  .article-detail-wrapper .article-body .md-editor-preview td,
+  .article-detail-wrapper .article-body .content th,
+  .article-detail-wrapper .article-body .md-editor-preview th,
+  .article-detail-wrapper .article-body .content blockquote,
+  .article-detail-wrapper .article-body .md-editor-preview blockquote {
+    color: #1a1a1a !important;
+  }
+  /* 标题深色加粗，层次分明 */
+  .article-detail-wrapper .article-body .content h1,
+  .article-detail-wrapper .article-body .content h2,
+  .article-detail-wrapper .article-body .content h3,
+  .article-detail-wrapper .article-body .content h4,
+  .article-detail-wrapper .article-body .content h5,
+  .article-detail-wrapper .article-body .content h6,
+  .article-detail-wrapper .article-body .md-editor-preview h1,
+  .article-detail-wrapper .article-body .md-editor-preview h2,
+  .article-detail-wrapper .article-body .md-editor-preview h3,
+  .article-detail-wrapper .article-body .md-editor-preview h4,
+  .article-detail-wrapper .article-body .md-editor-preview h5,
+  .article-detail-wrapper .article-body .md-editor-preview h6 {
+    color: #111 !important;
+  }
+  /* 链接：深蓝 + 下划线，打印可读 */
+  .article-detail-wrapper .article-body .content a,
+  .article-detail-wrapper .article-body .md-editor-preview a {
+    color: #1a56db !important;
+    text-decoration: underline !important;
+  }
+  /* 行内代码：深红文字浅灰底 */
+  .article-detail-wrapper .article-body .content code:not(pre code),
+  .article-detail-wrapper .article-body .md-editor-preview code:not(pre code) {
+    color: #b91c1c !important;
+    background: #f3f4f6 !important;
+  }
+  /* 引用：深色文字 + 蓝边浅底 */
+  .article-detail-wrapper .article-body .content blockquote,
+  .article-detail-wrapper .article-body .md-editor-preview blockquote {
+    color: #374151 !important;
+    background: #f8f9fb !important;
+  }
+  /* 表格边框可见，表头深底白字 */
+  .article-detail-wrapper .article-body .content table,
+  .article-detail-wrapper .article-body .md-editor-preview table {
+    border-color: #cbd5e1 !important;
+    color: #1a1a1a !important;
+  }
+  .article-detail-wrapper .article-body .content th,
+  .article-detail-wrapper .article-body .md-editor-preview th {
+    color: #fff !important;
+  }
+  /* 分隔线 */
+  .article-detail-wrapper .article-body .content hr,
+  .article-detail-wrapper .article-body .md-editor-preview hr {
+    border-color: #cbd5e1 !important;
+  }
+  /* 文章标题区 */
+  .article-detail-wrapper .article-header h1,
+  .article-detail-wrapper .article-title {
+    color: #111 !important;
+  }
+  .article-detail-wrapper .article-meta,
+  .article-detail-wrapper .meta,
+  .article-detail-wrapper .meta-item,
+  .article-detail-wrapper .meta span,
+  .article-detail-wrapper .meta-category,
+  .article-detail-wrapper .meta-dot {
+    color: #4b5563 !important;
+  }
+  .article-detail-wrapper .tags .tag {
+    color: #374151 !important;
+    background: #f3f4f6 !important;
+    border-color: #d1d5db !important;
+  }
 }
 
 /* ========== Night Mode: New Elements ========== */
@@ -2410,20 +2650,20 @@ async function handleLike() {
 }
 
 /* ========== Article Cover Image ========== */
-.article-cover {
+.article-header .article-cover {
   width: 100%;
   max-height: 400px;
   overflow: hidden;
   border-radius: 16px 16px 0 0;
 }
-.article-cover img {
+.article-header .article-cover img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
 }
 @media (max-width: 768px) {
-  .article-cover { max-height: 220px; border-radius: 12px 12px 0 0; }
+  .article-header .article-cover { max-height: 220px; border-radius: 12px 12px 0 0; }
 }
 
 /* ========== Footer Actions (Like + Share) ========== */
@@ -2455,6 +2695,11 @@ async function handleLike() {
   color: #22c55e;
   font-weight: 500;
   font-size: 12px;
+}
+.share-btn.fav-active {
+  border-color: var(--color-primary, #3b82f6);
+  color: var(--color-primary, #3b82f6);
+  background: rgba(59, 130, 246, 0.08);
 }
 .night .share-btn {
   border-color: rgba(255, 255, 255, 0.12);
@@ -2716,3 +2961,5 @@ async function handleLike() {
   .mobile-notes-btn { display: none; }
 }
 </style>
+
+<style src="../styles/editions.css"></style>

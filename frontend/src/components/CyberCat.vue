@@ -96,11 +96,13 @@
             <!-- Preview Area -->
             <div class="preview-area">
               <div class="preview-sprite-container">
-                <canvas ref="previewCanvasRef" class="preview-canvas" width="64" height="64"></canvas>
+                <img v-if="previewPet" :src="previewPet.thumb" alt="" width="64" height="64" />
               </div>
               <div class="preview-info">
                 <div class="preview-name">{{ previewPet?.name || '' }}</div>
                 <div class="preview-id">{{ previewPet?.id || '' }}</div>
+                <a v-if="previewPet?.credit" class="preview-credit" href="https://creativecommons.org/licenses/by-nc/4.0/"
+                  target="_blank" rel="noopener noreferrer">{{ previewPet.credit }}</a>
               </div>
               <button
                 v-if="previewPet && previewPet.id !== currentPetId"
@@ -116,19 +118,22 @@
 
             <!-- Pet Grid -->
             <div class="picker-grid">
-              <div
+              <button type="button"
                 v-for="pet in pagePets"
                 :key="pet.id"
                 class="picker-item"
                 :class="{ active: pet.id === currentPetId, previewing: previewPet?.id === pet.id }"
-                @mouseenter="onPickerHover(pet)"
+                :title="pet.name"
+                :aria-pressed="pet.id === currentPetId"
+                @focus="previewPet = pet"
+                @mouseenter="previewPet = pet"
                 @click="applyPet(pet)"
               >
-                <div class="picker-thumb-wrapper">
-                  <img :src="pet.thumb" :alt="pet.name" class="picker-thumb-img" />
-                </div>
+                <span class="picker-thumb-wrapper">
+                  <img :src="pet.thumb" alt="" class="picker-thumb-img" />
+                </span>
                 <span class="picker-name">{{ pet.name }}</span>
-              </div>
+              </button>
             </div>
             <!-- Pagination -->
             <div class="picker-pagination">
@@ -144,24 +149,6 @@
 </template>
 
 <script setup>
-// ==================== Page-level Preload ====================
-// 在 Vue 挂载前注入 preload，让浏览器立即开始下载当前宠物精灵图
-;(() => {
-  try {
-    const saved = localStorage.getItem('cyber-pet-id')
-    const petId = saved || 'nightleaf'
-    const pet = PET_LIST.find(p => p.id === petId) || PET_LIST[0]
-    if (pet) {
-      const link = document.createElement('link')
-      link.rel = 'preload'
-      link.as = 'fetch'
-      link.crossOrigin = ''
-      link.href = pet.sprite
-      document.head.appendChild(link)
-    }
-  } catch {}
-})()
-
 import { ref, computed, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -237,7 +224,6 @@ const chatInputRef = ref(null)
 const spriteRef = ref(null)
 const speechBubbleRef = ref(null)
 const canvasRef = ref(null)
-const previewCanvasRef = ref(null)
 const isVisible = ref(true)
 
 // ==================== Drag ====================
@@ -322,13 +308,12 @@ function drawCell(canvas, img, cols, rows, row, col) {
   ctx.drawImage(img, col * cellW, row * cellH, cellW, cellH, 0, 0, canvas.width, canvas.height)
 }
 
-function startSpriteAnimation(canvas, img, cols, rows) {
+function startSpriteAnimation(canvas, img, cols, rows, actions) {
   const myId = ++animId
   stopAnim()
 
   const idleFrames = 3
-  const actionRows = []
-  for (let r = 1; r < rows; r++) actionRows.push(r)
+  const actionCount = actions?.length ?? rows - 1
 
   let currentRow = 0
   let currentFrame = 0
@@ -342,7 +327,7 @@ function startSpriteAnimation(canvas, img, cols, rows) {
     if (isIdle) {
       if (currentFrame >= idleFrames) currentFrame = 0
     } else {
-      if (currentFrame >= 6) {
+      if (currentFrame >= (actions?.[currentRow - 1] ?? 6)) {
         isIdle = true
         currentRow = 0
         currentFrame = 0
@@ -355,9 +340,9 @@ function startSpriteAnimation(canvas, img, cols, rows) {
   function scheduleNextIdle() {
     if (animId !== myId) return
     idleTimeout = setTimeout(() => {
-      if (animId !== myId || actionRows.length === 0) return
+      if (animId !== myId || actionCount === 0) return
       isIdle = false
-      currentRow = actionRows[Math.floor(Math.random() * actionRows.length)]
+      currentRow = 1 + Math.floor(Math.random() * actionCount)
       currentFrame = 0
       tick()
     }, 5000 + Math.random() * 3000)
@@ -390,15 +375,14 @@ function updateSprite() {
     canvas.height = displayH
     canvas.style.width = displayW + 'px'
     canvas.style.height = displayH + 'px'
-    startSpriteAnimation(canvas, img, cols, rows)
+    startSpriteAnimation(canvas, img, cols, rows, pet.actions)
     return
   }
 
   // 无缓存时：先用缩略图占位，再加载完整精灵图
   const thumbImg = new Image()
   thumbImg.onload = () => {
-    // 精灵图已加载完成则跳过缩略图绘制，避免覆盖动画
-    if (updateVersion !== myVer) return
+    if (updateVersion !== myVer || spriteCache.has(pet.sprite)) return
     canvas.width = displayW
     canvas.height = displayW
     canvas.style.width = displayW + 'px'
@@ -420,7 +404,7 @@ function updateSprite() {
     canvas.height = displayH
     canvas.style.width = displayW + 'px'
     canvas.style.height = displayH + 'px'
-    startSpriteAnimation(canvas, img, cols, rows)
+    startSpriteAnimation(canvas, img, cols, rows, pet.actions)
   }).catch(() => {})
 }
 
@@ -646,53 +630,7 @@ function handleChatSubmit() {
   })
 }
 
-// ==================== Preview Canvas ====================
-let lastPreviewId = null
-let previewVersion = 0
-
-function updatePreview() {
-  const pet = previewPet.value || currentPet.value
-  const canvas = previewCanvasRef.value
-  if (!canvas || !pet) return
-  if (pet.id === lastPreviewId) return
-  lastPreviewId = pet.id
-  const ver = ++previewVersion
-  const cols = pet.cols || 8, rows = pet.rows || 9
-  loadImage(pet.sprite).then(img => {
-    if (previewVersion !== ver) return
-    const ctx = canvas.getContext('2d')
-    const cellW = img.width / cols
-    const cellH = img.height / rows
-    ctx.clearRect(0, 0, canvas.width, canvas.height)
-    ctx.drawImage(img, 0, 0, cellW, cellH, 0, 0, canvas.width, canvas.height)
-  })
-}
-
-// ==================== Background Prefetch ====================
-let prefetchAbort = false
-
-function prefetchSprites() {
-  prefetchAbort = false
-  // 只预加载当前宠物 + 相邻宠物（±2），控制首屏流量（每个精灵图 1-5MB）
-  const idx = petList.findIndex(p => p.id === currentPetId.value)
-  const start = Math.max(0, idx - 2)
-  const end = Math.min(petList.length, idx + 3)
-  const targets = petList.slice(start, end)
-  let i = 0
-  function next() {
-    if (prefetchAbort || i >= targets.length) return
-    const pet = targets[i++]
-    loadImage(pet.sprite).then(next).catch(next)
-  }
-  next(); next(); next()
-}
-
-// ==================== Pet Switcher ====================
-function onPickerHover(pet) {
-  previewPet.value = pet
-  loadImage(pet.sprite) // hover 时立即开始加载精灵图
-}
-
+// 选择器只显示缩略图，选定后再加载整张精灵图。
 function applyPet(pet) {
   currentPetId.value = pet.id
   localStorage.setItem('cyber-pet-id', pet.id)
@@ -762,23 +700,14 @@ onUnmounted(() => {
   if (idleInterval) clearInterval(idleInterval)
   if (petAbortFn) petAbortFn()
   stopAnim()
-  prefetchAbort = true
+  updateVersion++
 })
 
 watch(showPicker, (val) => {
   if (val) {
     previewPet.value = currentPet.value
-    lastPreviewId = null
     currentPage.value = 0
-    nextTick(updatePreview)
-    prefetchSprites()
-  } else {
-    prefetchAbort = true
   }
-})
-
-watch(previewPet, () => {
-  if (showPicker.value) updatePreview()
 })
 
 watch(currentPetId, async () => {
@@ -795,7 +724,7 @@ watch(currentPetId, async () => {
   pointer-events: none;
 }
 
-/* ---- Preview canvas (picker) ---- */
+/* ---- Pet preview ---- */
 .preview-sprite-container {
   width: 64px;
   height: 64px;
@@ -804,12 +733,14 @@ watch(currentPetId, async () => {
   overflow: hidden;
 }
 
-.preview-canvas {
+.preview-credit {
   display: block;
-  width: 64px;
-  height: 64px;
-  image-rendering: pixelated;
+  font-size: 0.7rem;
+  text-decoration: underline;
+  color: #036980;
 }
+:root.dark .preview-credit { color: #8ee7f6; }
+.preview-info { overflow-wrap: anywhere; }
 
 .picker-thumb-wrapper {
   width: 48px;
@@ -974,6 +905,8 @@ watch(currentPetId, async () => {
 }
 
 .picker-item {
+  min-width: 0;
+  background: transparent;
   display: flex;
   flex-direction: column;
   align-items: center;

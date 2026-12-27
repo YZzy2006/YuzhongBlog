@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="248" height="94" viewBox="0 0 248 94" fill="none">
+  <defs>
+    <linearGradient id="tiles" x2="0" y2="1">
+      <stop stop-color="#3d6670"/><stop offset="1" stop-color="#102c44"/>
+    </linearGradient>
+    <linearGradient id="window" x2="0" y2="1">
+      <stop stop-color="#ff9742"/><stop offset=".65" stop-color="#ffe59b"/><stop offset="1" stop-color="#fd7740"/>
+    </linearGradient>
+    <g id="floor">
+      <path d="M-15 0H15V16H-15Z" fill="#66362b" stroke="#ffcd90"/>
+      <path d="M-12 2H12V12H-12Z" fill="url(#window)"/>
+      <path d="M-8 1V13M-4 1V13M4 1V13M8 1V13M-14 5H14" stroke="#64372a" stroke-width="1.6"/>
+      <path d="M-12 -6Q-21 1 -28 -5Q-27 1 -19 3Q0 6 19 3Q27 1 28 -5Q21 1 12 -6Z" fill="url(#tiles)" stroke="#f4d8ab" stroke-width="1.2"/>
+      <path d="M-24 0Q0 6 24 0" stroke="#c77a44" stroke-width="1.4"/>
+      <path d="M-22 3v5m44-5v5" stroke="#ffc96d"/>
+      <path d="M-22 6v2M22 6v2" stroke="#ff673b" stroke-width="3.5" stroke-linecap="round"/>
+    </g>
+    <g id="inn">
+      <path d="M-15 0H15V15H-15Z" fill="#1c3444" stroke="#dbbf90"/>
+      <path d="M-18 1L-11 -6H10L18 1Z" fill="url(#tiles)" stroke="#f6d4a6"/>
+      <path d="M-11 7H-7M-4 7H0M5 7H11" stroke="#ffb760" stroke-width="4"/>
+    </g>
+  </defs>
+  <path d="M0 70L23 64L39 51L48 54L63 39L74 36L82 27L96 37L102 36L117 49L131 45L143 47L165 35L177 43L184 43L205 57L218 56L248 69V94H0Z" fill="#60838a" stroke="#f6dfba" stroke-width="1.5"/>
+  <path d="M0 76L21 67L33 63L44 56L58 55L81 41L90 46L104 40L123 52L143 45L155 46L170 43L195 59L206 59L248 75V94H0Z" fill="#2c5266" stroke="#a4c4b8"/>
+  <use href="#inn" transform="translate(77 57) scale(.86)"/>
+  <use href="#inn" transform="translate(156 51) scale(.87)"/>
+  <use href="#inn" transform="translate(175 58) scale(.68)"/>
+  <g transform="translate(119 20)">
+    <path d="M0-18V0" stroke="#ffca75" stroke-width="2"/><circle cy="-13" r="2" fill="#f8ba6e"/>
+    <path d="M-15 0L0-11L15 0Z" fill="url(#tiles)" stroke="#ffdb9c"/>
+    <use href="#floor" transform="scale(.69)"/>
+    <use href="#floor" transform="translate(0 12) scale(.88)"/>
+    <use href="#floor" transform="translate(0 26) scale(1.06)"/>
+    <use href="#floor" transform="translate(0 43) scale(1.26)"/>
+  </g>
+  <path d="M0 76Q55 70 64 65L84 67L92 63L98 66L102 75L136 75L147 63L159 65L183 62L203 68L248 78V94H0Z" fill="#0c2437"/>
+</svg>

@@ -13,29 +13,9 @@
 
     <!-- Detail content -->
     <div v-if="!loading && entry" class="detail-container fade-in-up">
-      <!-- Back button -->
-      <button class="back-btn" @click="$router.push('/moments')">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><polyline points="15 18 9 12 15 6"/></svg>
-        <span>{{ $t('moments.backToList') }}</span>
-      </button>
-
-      <!-- Images grid -->
-      <div v-if="allImages.length" class="detail-images" :class="imgsClass(allImages.length)">
-        <div
-          v-for="(img, i) in allImages.slice(0, 9)"
-          :key="i"
-          class="detail-img-cell"
-          @click="openLightbox(i)"
-        >
-          <img :src="ossImg(img)" :alt="entry.title" loading="lazy" />
-          <div v-if="i === 8 && allImages.length > 9" class="img-more-overlay">
-            +{{ allImages.length - 9 }}
-          </div>
-        </div>
-      </div>
-
-      <!-- Title area -->
-      <div class="detail-header">
+      <header class="detail-header story-heading">
+        <ArticleCover :custom="available[0]" :preset="momentArt" />
+        <div class="reading-actions"><router-link class="story-back" to="/moments">← {{ $t('moments.backToList') }}</router-link><ReadingFocus /></div>
         <h1 class="detail-title">{{ entry.title }}</h1>
         <div class="detail-meta">
           <span class="detail-date">{{ formatDate(entry.entryDate) }}</span>
@@ -45,8 +25,26 @@
         <div v-if="tagsArray.length" class="detail-tags">
           <span v-for="tag in tagsArray" :key="tag" class="detail-tag">#{{ tag }}</span>
         </div>
+      </header>
+
+      <!-- Images grid -->
+      <div v-if="available.length" class="detail-images" :class="imgsClass(available.length)">
+        <div
+          v-for="(img, i) in available.slice(0, 9)"
+          :key="i"
+          class="detail-img-cell" role="button" tabindex="0" @keydown.enter="openLightbox(i)" @keydown.space.prevent="openLightbox(i)"
+          @click="openLightbox(i)"
+        >
+          <img :src="img" :alt="entry.title" loading="lazy" @error="$event.target.complete && broken.add(img)" />
+          <div v-if="i === 8 && available.length > 9" class="img-more-overlay">
+            +{{ available.length - 9 }}
+          </div>
+        </div>
       </div>
 
+      <button v-if="available.length < allImages.length" class="retry-images" @click="broken.clear()">
+        {{ $t('gallery.unavailable') }} · {{ $t('gallery.retryImages') }}
+      </button>
       <!-- Markdown content -->
       <div class="detail-content markdown-body" v-html="renderedContent"></div>
 
@@ -65,12 +63,15 @@
 </template>
 
 <script setup>
+import ReadingFocus from '../components/ReadingFocus.vue'
+import ArticleCover from '../components/ArticleCover.vue'
+import { coverById } from '../utils/articleCovers'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { marked } from 'marked'
 import { markedHighlight } from 'marked-highlight'
-import { ossImg } from '../utils/oss'
+import { momentImages } from '../utils/momentImages'
 import hljs from 'highlight.js/lib/core'
 import javascript from 'highlight.js/lib/languages/javascript'
 import typescript from 'highlight.js/lib/languages/typescript'
@@ -112,6 +113,12 @@ const route = useRoute()
 const { t } = useI18n()
 
 const entry = ref(null)
+const broken = ref(new Set())
+const momentArt = computed(() => {
+  const month = Number(entry.value?.entryDate?.slice(5, 7))
+  const season = ['seasons-2','seasons-3','city-1','seasons-1'][Math.floor(month % 12 / 3)]
+  return coverById[season || 'seasons-3']
+})
 const loading = ref(true)
 const loadError = ref(false)
 const isNight = ref(document.body.classList.contains('body-night'))
@@ -121,21 +128,11 @@ const lightboxVisible = ref(false)
 const lightboxImages = ref([])
 const lightboxIndex = ref(0)
 
-const allImages = computed(() => {
-  if (!entry.value) return []
-  const imgs = []
-  if (entry.value.coverImage) imgs.push(entry.value.coverImage)
-  if (entry.value.images) {
-    try {
-      const arr = JSON.parse(entry.value.images)
-      if (Array.isArray(arr)) arr.forEach(u => { if (u && !imgs.includes(u)) imgs.push(u) })
-    } catch {}
-  }
-  return imgs
-})
+const allImages = computed(() => momentImages(entry.value))
+const available = computed(() => allImages.value.filter(url => !broken.value.has(url)))
 
 function openLightbox(idx) {
-  lightboxImages.value = allImages.value
+  lightboxImages.value = available.value
   lightboxIndex.value = idx
   lightboxVisible.value = true
 }
@@ -228,25 +225,6 @@ onUnmounted(() => {
   padding-top: 24px;
 }
 
-/* Back button */
-.back-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 13px;
-  color: #3b82f6;
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 8px 4px;
-  margin-bottom: 20px;
-  transition: color 0.2s;
-}
-.back-btn:hover { color: #2563eb; }
-.is-night .back-btn { color: #60a5fa; }
-.is-night .back-btn:hover { color: #93c5fd; }
-
-/* Images grid */
 .detail-images {
   display: grid;
   gap: 6px;

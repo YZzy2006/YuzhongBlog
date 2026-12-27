@@ -1,11 +1,6 @@
 <template>
   <div class="project-detail-page" :class="{ 'is-night': isNight }">
     <div class="project-detail-container">
-      <!-- Back button -->
-      <button class="back-btn" @click="goBack" :title="$t('projects.title')">
-        &larr; <span>{{ $t('projects.title') }}</span>
-      </button>
-
       <!-- Loading -->
       <div v-if="loading" class="detail-loading">
         <div class="skeleton skeleton-title"></div>
@@ -21,15 +16,13 @@
 
       <!-- Detail -->
       <article v-else-if="project" class="project-detail">
-        <!-- Cover -->
-        <div v-if="project.coverImage" class="detail-cover">
-          <img :src="ossImg(project.coverImage)" :alt="project.name" />
-        </div>
-
-        <!-- Header -->
-        <header class="detail-header">
+        <header class="detail-header story-heading">
+          <ArticleCover :custom="project.coverImage" :preset="projectArt[project.id % projectArt.length]" />
+          <div class="reading-actions"><button class="story-back" @click="goBack">← {{ $t('projects.title') }}</button><ReadingFocus /></div>
           <h1>{{ project.name }}</h1>
           <p v-if="project.subtitle" class="detail-subtitle">{{ project.subtitle }}</p>
+        </header>
+        <div class="build-info" v-if="project.techStack || hasLinks">
           <div v-if="project.techStack" class="detail-tech">
             <span v-for="t in splitTech(project.techStack)" :key="t" class="tech-tag">{{ t }}</span>
           </div>
@@ -41,14 +34,17 @@
             <a v-if="project.demoUrl" :href="project.demoUrl" target="_blank" rel="noopener noreferrer" class="link-btn">{{ $t('projects.demo') }}</a>
             <a v-if="project.subdomainUrl" :href="project.subdomainUrl" target="_blank" rel="noopener noreferrer" class="link-btn primary">{{ $t('projects.visit') }} →</a>
           </div>
-        </header>
+        </div>
 
         <!-- Screenshots gallery -->
-        <section v-if="screenshots.length" class="detail-shots">
-          <img v-for="(img, i) in screenshots" :key="i" :src="ossImg(img)" :alt="project.name"
-            loading="lazy" class="detail-shot" @click="openLightbox(i)" />
+        <section v-if="visibleShots.length" class="detail-shots">
+          <img v-for="(img, i) in visibleShots" :key="i" :src="ossImg(img)" :alt="project.name"
+            loading="lazy" class="detail-shot" role="button" tabindex="0" @keydown.enter="openLightbox(i)" @keydown.space.prevent="openLightbox(i)" @click="openLightbox(i)" @error="missing.add(img)" />
         </section>
 
+        <button v-if="visibleShots.length < screenshots.length" class="retry-images" @click="missing.clear()">
+          {{ $t('gallery.unavailable') }} · {{ $t('gallery.retryImages') }}
+        </button>
         <!-- Description -->
         <section v-if="project.description" class="detail-section">
           <h2>{{ $t('projects.title') }} · {{ $t('projects.desc') }}</h2>
@@ -63,21 +59,22 @@
       </article>
     </div>
 
-    <ImageLightbox v-model="lightboxVisible" :images="screenshots" :initial-index="lightboxIndex" />
+    <ImageLightbox v-model="lightboxVisible" :images="visibleShots" :initial-index="lightboxIndex" />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, defineAsyncComponent } from 'vue'
+import ReadingFocus from '../components/ReadingFocus.vue'
+import ArticleCover from '../components/ArticleCover.vue'
+import { projectArt } from '../utils/articleCovers'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
 import { ossImg } from '../utils/oss'
 import ImageLightbox from '../components/ImageLightbox.vue'
 
-const MdPreview = defineAsyncComponent(() =>
-  import('md-editor-v3').then(m => m.MdPreview)
-)
+import MdPreview from '../components/LazyPreview'
 
 const route = useRoute()
 const router = useRouter()
@@ -102,12 +99,15 @@ const screenshots = computed(() => {
   }
 })
 
+const missing = ref(new Set())
+const visibleShots = computed(() => screenshots.value.filter(url => !missing.value.has(url)))
+
 const hasLinks = computed(() =>
   project.value && (project.value.githubUrl || project.value.demoUrl || project.value.subdomainUrl)
 )
 
 function splitTech(str) {
-  return (str || '').split(',').map(s => s.trim()).filter(Boolean)
+  return (str || '').split(/[,，·、]/).map(s => s.trim()).filter(Boolean)
 }
 
 function openLightbox(i) {
@@ -156,36 +156,6 @@ onBeforeUnmount(() => {
   position: relative;
   z-index: 1;
 }
-.back-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
-  border: 1px solid rgba(59, 130, 246, 0.3);
-  border-radius: 20px;
-  background: transparent;
-  color: #3b82f6;
-  font-size: 13px;
-  cursor: pointer;
-  margin-bottom: 20px;
-  transition: all 0.2s;
-}
-.back-btn:hover {
-  background: rgba(59, 130, 246, 0.08);
-}
-
-.detail-cover {
-  border-radius: 16px;
-  overflow: hidden;
-  margin-bottom: 24px;
-}
-.detail-cover img {
-  width: 100%;
-  max-height: 320px;
-  object-fit: cover;
-  display: block;
-}
-
 .detail-header {
   margin-bottom: 24px;
 }
@@ -317,6 +287,21 @@ onBeforeUnmount(() => {
   border-bottom-color: rgba(255, 255, 255, 0.08);
 }
 .is-night .back-btn { border-color: rgba(90, 155, 255, 0.4); color: #5a9bff; }
+
+/* 深色模式下：流程图/截图多为透明底或浅色文字，深色背景透出会看不清。
+   给 md 内容图片和截图加浅色背景 + 内边距，保证图内文字清晰可读 */
+.is-night .md-editor-preview img,
+.is-night .detail-shot {
+  background: #fff !important;
+  border-radius: 4px;
+}
+.is-night .md-editor-preview img {
+  padding: 4px;
+}
+.is-night .detail-shot {
+  padding: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+}
 
 @media (max-width: 768px) {
   .project-detail-page { padding: 70px 12px 40px; }

@@ -37,6 +37,9 @@
           <router-link v-if="authStore.hasPermission('project:view')" to="/admin/projects" @click="sidebarOpen = false">
             <span class="nav-icon">&#9881;</span> {{ $t('admin.projects') }}
           </router-link>
+          <router-link v-if="authStore.isSuperAdmin" to="/admin/game-library" @click="sidebarOpen = false">
+            <span class="nav-icon">&#127918;</span> {{ $t('gameLibrary.manage') }}
+          </router-link>
           <router-link v-if="authStore.hasPermission('announcement:view')" to="/admin/announcements" @click="sidebarOpen = false">
             <span class="nav-icon">&#128227;</span> {{ $t('admin.announcements') }}
           </router-link>
@@ -66,6 +69,12 @@
           </router-link>
           <router-link v-if="authStore.isSuperAdmin" to="/admin/oss-settings" @click="sidebarOpen = false">
             <span class="nav-icon">&#9729;</span> {{ $t('admin.ossSettings') }}
+          </router-link>
+          <router-link v-if="authStore.isSuperAdmin" to="/admin/mail-settings" @click="sidebarOpen = false">
+            <span class="nav-icon">&#128231;</span> {{ $t('admin.mailSettings') }}
+          </router-link>
+          <router-link v-if="authStore.isSuperAdmin" to="/admin/subscribers" @click="sidebarOpen = false">
+            <span class="nav-icon">&#128228;</span> {{ $t('admin.subscribers') }}
           </router-link>
           <router-link v-if="authStore.isSuperAdmin" to="/admin/backup" @click="sidebarOpen = false">
             <span class="nav-icon">&#128190;</span> {{ $t('admin.backup') }}
@@ -172,7 +181,7 @@ const cachedAdminPages = [
   'Dashboard', 'Articles', 'Categories', 'Tags', 'Projects',
   'Announcements', 'PhotoWall', 'TimelineEntries', 'FriendLinks',
   'Settings', 'Music', 'Users', 'AiSettings', 'WeatherSettings',
-  'OssSettings', 'Reviews', 'LoginLogs', 'AccountSecurity', 'Profile',
+  'OssSettings', 'Subscribers', 'Reviews', 'LoginLogs', 'AccountSecurity', 'Profile',
   'Backup'
 ]
 
@@ -239,10 +248,13 @@ const titleMap = computed(() => ({
   '/admin/categories': t('admin.categories'),
   '/admin/tags': t('admin.tags'),
   '/admin/projects': t('admin.projects'),
+  '/admin/game-library': t('gameLibrary.manage'),
   '/admin/settings': t('admin.siteSettings'),
   '/admin/ai-settings': t('admin.aiSettings'),
   '/admin/weather-settings': t('admin.weatherSettings'),
   '/admin/oss-settings': t('admin.ossSettings'),
+  '/admin/mail-settings': t('admin.mailSettings'),
+  '/admin/subscribers': t('admin.subscribers'),
   '/admin/backup': t('admin.backup'),
   '/admin/announcements': t('admin.announcements'),
   '/admin/photowall': t('admin.photowall'),

@@ -96,8 +96,7 @@ import { useI18n } from 'vue-i18n'
 import { aiChatStream } from '../utils/ai'
 
 const { t } = useI18n()
-import { MdPreview } from 'md-editor-v3'
-import '../utils/mdEditorConfig'
+import MdPreview from './LazyPreview'
 
 const props = defineProps({
   liked: { type: Boolean, default: false }

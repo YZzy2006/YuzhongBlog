@@ -1,0 +1,98 @@
+@font-face { font-family:SectionBrush; src:url('../assets/lettering/SectionBrush.woff2') format('woff2'); font-display:swap }
+@media screen {
+  .is-section {
+    --wash:#529594; --glint:color-mix(in srgb,var(--wash) 13%,transparent);
+    background:radial-gradient(ellipse 65% 430px at 78% 80px,var(--glint),transparent),var(--paper);
+  }
+  .is-section:is([data-page=Music],[data-page=About]) { --wash:#926995 }
+  .is-section:is([data-page=PhotoWall],[data-page=MomentDetail]) { --wash:#d68d5a }
+  .is-section:is([data-page=Projects],[data-page=ProjectDetail],[data-page=Friends]) { --wash:#5085b2 }
+  .is-section.night { background:radial-gradient(ellipse 70% 500px at 74% 60px,var(--glint),transparent),var(--paper) }
+  .is-section :is(.entry,.album-card,.moment-card,.project-card,.detail-img-cell,.detail-shot,.friend-card):focus-visible { outline:3px solid var(--tint); outline-offset:4px }
+  .is-section .main :is(.entry,.project-card,.friend-card,.moment-card,.about-card,.list-group) { box-shadow:0 6px 24px #041b2c0c; border:1px solid var(--line) }
+  .is-section .main :is(.entry,.project-card,.friend-card,.moment-card,.about-card,.list-group):is(:hover,:focus-within) {
+    box-shadow:0 12px 32px #041b2c18; border-color:color-mix(in srgb,var(--tint) 46%,var(--line));
+  }
+  .is-section .main :is(.filter-toggle,.search-btn,.view-mode-btn.active,.sort-btn.active,.tab-item.active,.page-btn.active) { border-radius:12px }
+  .is-section :is(.search-input-wrap,.cir-search,.search-wrap):focus-within { box-shadow:0 0 0 3px var(--glint); border-color:var(--tint) }
+  /* A wide lead photograph anchors the first row of the journal. */
+  .is-section .journal-grid .art { aspect-ratio:2.14 }
+  .is-section .journal-grid .entry .copy { gap:10px }
+  @media(min-width:1156px) {
+    .is-section .journal-grid { grid-template-columns:repeat(3,minmax(0,1fr)) }
+    .is-section .journal-grid .entry:first-child:not(:only-child) { grid-column:span 2; display:grid; align-content:end; isolation:isolate; min-height:368px; --muted:#e4edf3; --tint:#ffe1af; --ink:white }
+    .is-section .journal-grid .entry:first-child:not(:only-child) .art { position:absolute; inset:0; z-index:-1; aspect-ratio:auto }
+    .is-section .journal-grid .entry:first-child:not(:only-child) .art::before { content:''; position:absolute; inset:0; background:linear-gradient(0deg,#051426fc,#051426bf 40%,transparent 90%); z-index:1; pointer-events:none }
+    .is-section .journal-grid .entry:first-child:not(:only-child) .badges { z-index:2; inset:22px auto auto 26px }
+    .is-section .journal-grid .entry:first-child:not(:only-child) .copy { padding:32px; text-shadow:0 1px 4px #0005 }
+    .is-section .journal-grid .entry:first-child:not(:only-child) h3 { font-size:clamp(23px,2vw,29px) }
+  }
+  .is-section .journal-grid .entry:only-child { width:min(100%,580px); grid-column:1/-1 }
+  .is-section .journal-grid .entry:hover .art > .article-cover { transform:scale(1.055) }
+  /* Project previews are framed like application windows. */
+  .is-section .project-card { border-radius:20px; display:flex; flex-direction:column; min-width:0 }
+  .is-section .project-card .card-body { display:flex; flex-direction:column; flex:1; align-items:flex-start; min-width:0 }
+  .is-section .project-card .card-links { margin-top:auto; padding-top:15px }
+  .is-section .projects-page .card-cover { position:relative; height:auto; aspect-ratio:2.12; flex:none; width:100%; overflow:hidden }
+  .is-section .card-cover::after { content:''; position:absolute; inset:13px auto auto 14px; width:50px; height:20px; border-radius:14px; background:radial-gradient(circle at 13px,#ff9887 3px,transparent 3.5px),radial-gradient(circle at 25px,#ffd286 3px,transparent 3.5px),radial-gradient(circle at 37px,#80d7be 3px,transparent 3.5px),#122238ad; border:1px solid #ffffff40 }
+  .is-section .projects-page .card-body h3 { font-size:18px; line-height:1.55; color:var(--ink); overflow-wrap:anywhere }
+  .is-section .projects-page .card-desc { font-size:14px; line-height:1.75; color:var(--muted) }
+  .is-section .main :is(.projects-page,.project-detail-page,.about-page) .tech-tag { color:var(--tint); background:var(--glint); border:1px solid var(--line); border-radius:7px; padding:4px 8px; overflow-wrap:anywhere }
+  /* Archive stations. The small ticks show the actual number of articles for each month. */
+  .is-section .archive-page .month-jump { display:flex; gap:0; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; background:var(--surface); border:1px solid var(--line); border-radius:17px; padding:12px 4px }
+  .is-section .month-jump button { flex:1; display:grid; grid-template-columns:1fr auto; align-items:center; min-width:112px; padding:6px 0; border:none; border-radius:0; gap:9px 2px; font:600 13px/1.2 'Segoe UI',sans-serif }
+  .is-section .month-jump button:hover { color:var(--tint) }
+  .is-section .month-jump b { margin-right:18px }
+  .is-section .month-track { grid-area:2/1/3/3; position:relative; background:linear-gradient(var(--line),var(--line)) left 50% / 100% 2px no-repeat; display:flex; gap:4px; align-items:center; height:17px; padding-left:18%; overflow:hidden }
+  .is-section .month-track::before { content:''; width:8px; height:8px; flex:none; background:var(--surface); border:3px solid var(--tint); border-radius:50%; margin-right:3px }
+  .is-section .month-track i { flex:none; width:3px; height:9px; background:var(--wash); border-radius:2px }
+  .is-section .month-jump button:hover .month-track::before { background:var(--tint); box-shadow:0 0 0 4px var(--glint) }
+  .is-section .archive-page .list-group { border-left:3px solid var(--wash); padding:20px 24px }
+  .is-section .archive-page .list-year-label { color:var(--tint); background:var(--glint); font:600 16px 'Segoe UI',sans-serif }
+  .is-section .archive-page .list-title { color:var(--ink); line-height:1.6; font-weight:600 }
+  .is-section .archive-page .list-title:hover { color:var(--tint); text-decoration:underline; text-underline-offset:4px }
+  .is-section .archive-page .list-date { color:var(--muted) }
+  /* Postcards */
+  .is-section .main .moment-card { position:relative; overflow:hidden; background:var(--surface); padding:clamp(18px,2.2vw,32px) }
+  .is-section .moment-card::before { content:''; position:absolute; inset:0 0 auto; height:4px; opacity:.53; background:repeating-linear-gradient(117deg,#398e94 0 13px,transparent 13px 21px,#d98068 21px 34px,transparent 34px 42px) }
+  .is-section .moment-card .card-header { padding-bottom:3px }
+  .is-section .moment-card .card-divider { background:none; border-top:1px dashed var(--line); margin:15px 0 }
+  .is-section .moment-card .card-avatar,.is-section .about-page .avatar-placeholder { width:44px; height:44px; background:linear-gradient(135deg,#418787,#16324a); color:#fff4df; font:26px SectionBrush,serif }
+  .is-section .moment-card .card-author-name { color:var(--tint); font-weight:600; font-size:15px; max-width:none }
+  .is-section .moment-card .card-time { color:var(--muted) }
+  .is-section .moment-card .moment-heading { color:var(--ink); font-size:clamp(18px,1.45vw,22px); margin:0 0 10px; line-height:1.45; overflow-wrap:anywhere }
+  .is-section .moment-card .card-content { color:var(--muted); line-height:1.92; font-size:15px; overflow-wrap:anywhere; display:-webkit-box; -webkit-line-clamp:8; -webkit-box-orient:vertical; overflow:hidden }
+  /* Friend orbits, profile and skills */
+  .is-section .friends-page .friend-card { overflow:hidden; border-radius:20px; background:linear-gradient(135deg,var(--glint),transparent 65%),var(--surface) }
+  .is-section .friends-page .friend-card::after { content:''; position:absolute; width:130px; height:66px; right:-50px; top:8px; border:1px solid color-mix(in srgb,var(--wash) 36%,transparent); border-radius:50%; transform:rotate(-38deg); pointer-events:none; box-shadow:0 0 0 10px #629fd80b,0 0 0 24px #629fd80a }
+  .is-section .friends-page .avatar-ring { box-shadow:0 0 0 4px var(--surface),0 0 0 5px var(--line); background:linear-gradient(145deg,#388a93,#293e6e) }
+  .is-section .friends-page .card-status { color:var(--tint) }
+  .is-section .about-page .intro-note { background:linear-gradient(100deg,var(--surface) 44%,color-mix(in srgb,var(--surface) 30%,transparent)),url('../assets/covers/objects-3.webp') right center/56% auto no-repeat,var(--surface); overflow:hidden }
+  .is-section .intro-note > * { max-width:55% }
+  .is-section .about-page .tech-group { padding:18px; border:1px solid var(--line); border-radius:16px; background:linear-gradient(155deg,var(--glint),transparent) }
+  .is-section .tech-group h3::before { content:'</>'; margin-right:9px; font:600 14px Consolas,monospace }
+  .is-section .tech-group:nth-child(2) h3::before { content:'{ }' }
+  .is-section .tech-group:nth-child(3) h3::before { content:'>_' }
+  @media(max-width:680px) {
+    .is-section .about-page .intro-note { background-size:cover; background-image:linear-gradient(90deg,var(--surface),color-mix(in srgb,var(--surface) 81%,transparent)),url('../assets/covers/objects-3.webp') }
+    .is-section .intro-note > * { max-width:none }
+    .is-section .about-page .tech-grid { grid-template-columns:1fr }
+    .is-section .archive-page .list-group { padding:16px }
+  }
+  html:has(.floating-player) {
+    --dock-space:calc(114px + env(safe-area-inset-bottom));
+    scroll-padding-bottom:calc(var(--dock-space) + 14px);
+  }
+  @media(max-width:680px) {
+    html:has(.floating-player) { --dock-space:calc(88px + env(safe-area-inset-bottom)) }
+  }
+  /* The legal footer is a sibling of MainLayout, when configured. */
+  #app:has(.floating-player) > .site-footer { padding-bottom:calc(1.5rem + var(--dock-space)) }
+  #app:has(.floating-player):not(:has(> .site-footer)) > .main-layout { padding-bottom:var(--dock-space) }
+  body:has(.floating-player) :is(.mobile-toc-btn,.download-wrapper,.print-btn,.fan-actions,.settings-btn,.settings-panel,.author-notes-btn) {
+    margin-bottom:var(--dock-space);
+  }
+  @media(max-width:890px) {
+    body:has(.floating-player) :is(.pet-handle,.cyber-cat-wrapper,.pet-skeleton) { margin-bottom:var(--dock-space) }
+  }
+}

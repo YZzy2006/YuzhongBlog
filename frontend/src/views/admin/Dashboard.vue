@@ -22,6 +22,8 @@
       </el-col>
     </el-row>
 
+    <TrafficOverview v-if="isSuperAdmin" ref="trafficOverviewRef" />
+
     <!-- Charts: Publish trend (16) + Category pie (8) -->
     <el-row :gutter="16" class="chart-row">
       <el-col :xs="24" :lg="16">
@@ -304,6 +306,8 @@ echarts.use([CanvasRenderer, BarChart, LineChart, PieChart, GridComponent, Toolt
 
 const router = useRouter()
 const { t, locale } = useI18n()
+const TrafficOverview = defineAsyncComponent(() => import('../../components/admin/TrafficOverview.vue'))
+const trafficOverviewRef = ref(null)
 const authStore = useAuthStore()
 const isSuperAdmin = computed(() => authStore.isSuperAdmin)
 
@@ -754,6 +758,7 @@ async function refreshAll() {
       getHotArticles(5),
       getAnnouncements(),
       getAllArticlesForCharts(100),
+      trafficOverviewRef.value?.refresh(),
     ])
 
     const articles = allArticles.content || []

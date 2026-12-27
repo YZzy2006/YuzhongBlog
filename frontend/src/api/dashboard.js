@@ -7,14 +7,14 @@ export function getDashboardStats() {
     request.get('/admin/articles?size=1&status=0'),
     request.get('/admin/categories'),
     request.get('/admin/tags'),
-    request.get('/admin/projects'),
+    request.get('/admin/projects?size=1'),
   ]).then(([all, published, drafts, categories, tags, projects]) => ({
     articleCount: all.totalElements || 0,
     publishedCount: published.totalElements || 0,
     draftCount: drafts.totalElements || 0,
     categoryCount: categories?.length || 0,
     tagCount: tags?.length || 0,
-    projectCount: projects?.length || 0,
+    projectCount: Array.isArray(projects) ? projects.length : (projects?.totalElements ?? 0),
     categories: categories || [],
     tags: tags || [],
   }))

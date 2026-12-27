@@ -2,10 +2,18 @@
   <div class="friends-page" :class="{ 'is-night': isNight }">
     <div class="friends-container">
       <!-- Header -->
-      <div class="friends-header fade-in-scroll">
-        <h1 class="friends-title">{{ $t('friends.title') }}</h1>
-        <p class="friends-subtitle">{{ $t('friends.subtitle') }}</p>
-      </div>
+      <JournalVista scene="orbit" :title="$t('friends.title')">
+        <template #caption>
+          <p>{{ $t('friends.subtitle') }}</p>
+          <DisplaySwitch v-if="!loading && !failed && friends.length" v-model="display" :options="['sky','cards']" />
+          <div v-if="highlight && display==='sky'" class="port" :key="highlight.id" aria-live="polite">
+            <h2>{{ highlight.name }}</h2>
+            <p v-if="highlight.description">{{ highlight.description }}</p>
+            <a :href="highlight.url" target="_blank" rel="noopener noreferrer">{{ highlight.url?.replace(/^https?:\/\//,'').split('/')[0] }} ↗</a>
+          </div>
+        </template>
+        <FriendSky v-if="!loading && !failed && friends.length && display==='sky'" :items="friends" @select="highlight=$event" />
+      </JournalVista>
 
       <!-- Loading -->
       <div v-if="loading" class="friends-loading">
@@ -16,8 +24,8 @@
         </div>
       </div>
 
-      <!-- Grid -->
-      <div v-else class="friends-grid">
+      <ResourceError v-else-if="failed" :message="$t('friends.failed')" @retry="loadFriends" />
+      <div v-else-if="display==='cards'" class="friends-grid">
         <a v-for="(friend, idx) in friends" :key="friend.id"
           :href="friend.url" target="_blank" rel="noopener noreferrer"
           class="friend-card fade-in-scroll"
@@ -27,14 +35,13 @@
           <!-- Avatar + Name -->
           <div class="card-header">
             <div class="avatar-ring">
-              <img v-if="friend.avatar" :src="ossImg(friend.avatar)" :alt="friend.name" class="avatar-img" />
+              <img v-if="friend.avatar && !missing.has(friend.avatar)" @error="missing.add(friend.avatar)" :src="ossImg(friend.avatar)" :alt="friend.name" class="avatar-img" />
               <span v-else class="avatar-fallback">{{ friend.name?.charAt(0) }}</span>
             </div>
             <div class="card-info">
               <div class="card-name">{{ friend.name }}</div>
               <div class="card-status">
-                <span class="status-dot"></span>
-                <span class="status-text">{{ $t('friends.online') }}</span>
+                <span class="status-text">{{ friend.url?.replace(/^https?:\/\//, '').split('/')[0] }} ↗</span>
               </div>
             </div>
           </div>
@@ -47,54 +54,89 @@
       <div class="apply-section fade-in-scroll">
         <h2 class="apply-title">{{ $t('friends.applyTitle') }}</h2>
         <p class="apply-hint">{{ $t('friends.applyHint') }}</p>
+        <router-link class="contact" to="/about#contact">{{ $t('about.contact') }} →</router-link>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import ResourceError from '../components/ResourceError.vue'
+import DisplaySwitch from '../components/DisplaySwitch.vue'
+import FriendSky from '../components/FriendSky.vue'
+import JournalVista from '../components/JournalVista.vue'
+import { inject, ref, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
 import { ossImg } from '../utils/oss'
 
 const { t } = useI18n()
+const display = ref('sky')
+const highlight = ref(null)
 
 const friends = ref([])
+const failed = ref(false)
+const missing = ref(new Set())
 const loading = ref(true)
-const isNight = ref(document.body.classList.contains('body-night'))
+const isNight = inject('journalNight', ref(false))
 
 async function loadFriends() {
   loading.value = true
+  failed.value = false
   try {
     const data = await request.get('/api/friend-links')
     friends.value = data || []
   } catch {
-    friends.value = []
+    failed.value = true
   } finally {
     loading.value = false
   }
 }
 
-let nightObserver = null
 
 onMounted(() => {
   loadFriends()
-  nightObserver = new MutationObserver(() => {
-    isNight.value = document.body.classList.contains('body-night')
-  })
-  nightObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] })
-})
-
-onUnmounted(() => {
-  if (nightObserver) { nightObserver.disconnect(); nightObserver = null }
 })
 </script>
 
 <style scoped>
+.friends-page :deep(.legend .switch) { margin-inline:0; background:#071b34af; border-color:#a7cbec57; --muted:#cfdfed; --tint:#ffda99; --surface:#091831 }
+.port { border-left:2px solid #ffcd81; padding:5px 0 5px 20px; overflow-wrap:anywhere; min-height:155px }
+.port h2 { font-size:clamp(24px,2vw,49px); line-height:1.3; color:#fff0d0; margin:0 }
+.friends-page .port p { margin:8px 0; font-size:clamp(14px,1.05vw,20px); color:#c5e4fa; line-height:1.5 }
+.port a { display:inline-block; margin-top:12px; color:#ffd597!important; border-bottom:1px solid; font-size:clamp(15px,1.18vw,24px); text-decoration:none }
+.friends-page .friends-grid { margin-top:42px; gap:32px }
+.friends-page .friends-grid .friend-card { border-radius:60px 12px 60px 12px; transition:transform .42s; transform:perspective(950px) rotateY(-6deg) }
+.friends-page .friends-grid .friend-card:nth-child(even) { transform:perspective(950px) rotateY(6deg) }
+.friends-page .friends-grid .friend-card:hover { transform:perspective(950px) rotateY(0) translateY(-9px) }
+@media(prefers-reduced-motion:no-preference) {
+ .port { animation:beam .4s ease-out }
+ @keyframes beam { from { opacity:.45; transform:translateX(-8px) } }
+}
+@media(min-width:741px) {
+ .friends-page :deep(.orbit:has(.sky) .legend) { align-self:flex-start; padding-top:3% }
+ .friends-page :deep(.orbit:not(:has(.sky)) .stage) { min-height:390px }
+ .friends-page :deep(.orbit:not(:has(.sky)) .legend) { width:auto }
+}
+@media(max-width:740px) {
+ .friends-page :deep(.orbit .legend) { position:static }
+ .friends-page :deep(.orbit:has(.sky) .stage) { padding-bottom:180px }
+ .friends-page :deep(.legend .switch) { margin-block:8px 0 }
+ .port { position:absolute; bottom:20px; width:100%; max-height:144px; min-height:120px; overflow:auto }
+}
+
+.contact { display:inline-block; margin-top:16px; border:1px solid var(--line); padding:8px 18px; border-radius:24px; color:var(--tint); text-decoration:none }
+.contact:hover { border-color:currentColor }
+.friends-grid:empty { display:none }
+.friends-grid .card-info { min-width:0 }
+.friends-grid .status-text { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; text-transform:none }
+@media(max-width:430px) {
+  .friends-container .friends-grid { grid-template-columns:1fr }
+}
+
 .friends-page {
-  min-height: 100vh;
-  padding: 80px 16px 60px;
+  min-height: 60vh;
+  padding: 0 0 60px;
 }
 
 .friends-container {
@@ -350,9 +392,7 @@ onUnmounted(() => {
 
 /* ===== Desktop ===== */
 @media (min-width: 768px) {
-  .friends-page {
-    padding: 100px 32px 80px;
-  }
+
 
   .friends-title {
     font-size: 2.25rem;
@@ -419,7 +459,7 @@ onUnmounted(() => {
   .card-name { white-space: normal; }
 }
 @media (max-width: 480px) {
-  .friends-page { padding: 60px 12px 40px; }
+
   .friends-title { font-size: 1.5rem; }
   .friends-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
   .friend-card { padding: 12px; border-radius: 14px; }

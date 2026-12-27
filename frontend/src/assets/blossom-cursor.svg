@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="38" height="38" viewBox="0 0 38 38">
+  <defs>
+    <linearGradient id="canopy" x2=".88" y2="1">
+      <stop stop-color="#fff4d7"/>
+      <stop offset=".48" stop-color="#ff94bd"/>
+      <stop offset="1" stop-color="#c34575"/>
+    </linearGradient>
+    <path id="silk" d="M2 2Q7 4 12 4C22 2 30 8 31 17Q25 15 23 21Q17 20 16 26Q10 25 9 30C3 25 2 18 4 12Z"/>
+    <path id="rod" d="m16 16 13 13c4 4 7-2 4-4"/>
+  </defs>
+  <g stroke-linejoin="round" stroke-linecap="round">
+    <use href="#rod" stroke="#fff" stroke-width="5" fill="none"/>
+    <use href="#rod" stroke="#153044" stroke-width="3.4" fill="none"/>
+    <use href="#rod" stroke="#ffcf75" stroke-width="1.35" fill="none"/>
+    <use href="#silk" stroke="#fff" stroke-width="3.7"/>
+    <use href="#silk" fill="url(#canopy)" stroke="#103447" stroke-width="1.55"/>
+    <path d="M5 5Q18 6 23 21Q17 20 16 26Q6 16 5 5Z" fill="#fff" fill-opacity=".53" stroke="#16374b" stroke-width="1.1"/>
+    <path d="M7 6Q21 3 29 15Q21 12 20 16Z" fill="#fff" fill-opacity=".4"/>
+    <g transform="translate(20 11)" fill="#fff4f6" stroke="#ac4169" stroke-width=".75">
+      <path transform="rotate(0)" d="M0 .5Q-5-3-1-6L0-5L1-6Q5-3 0 .5"/>
+      <path transform="rotate(72)" d="M0 .5Q-5-3-1-6L0-5L1-6Q5-3 0 .5"/>
+      <path transform="rotate(144)" d="M0 .5Q-5-3-1-6L0-5L1-6Q5-3 0 .5"/>
+      <path transform="rotate(216)" d="M0 .5Q-5-3-1-6L0-5L1-6Q5-3 0 .5"/>
+      <path transform="rotate(288)" d="M0 .5Q-5-3-1-6L0-5L1-6Q5-3 0 .5"/>
+      <circle r="1.9" fill="#ffcf47"/>
+    </g>
+  </g>
+</svg>

@@ -213,6 +213,12 @@ export const BADGE_DEFS = [
   { id: 'halloween', icon: '🎃', group: 'special', rarity: 'rare', chain: null, condition: (s) => s.holidayPost?.halloween },
   { id: 'christmas', icon: '🎄', group: 'special', rarity: 'rare', chain: null, condition: (s) => s.holidayPost?.christmas },
 
+  // Visits and discoveries made by this reader, kept separate from publishing milestones.
+  { id:'rain-letter', group:'special', rarity:'uncommon', condition:s=>s.sealedLetter },
+  { id:'rain-crossing', group:'special', rarity:'rare', condition:s=>s.crossedBridge },
+  { id:'rain-pilot', group:'special', rarity:'rare', condition:s=>s.piloted },
+  { id:'rain-atlas', group:'special', rarity:'epic', condition:s=>s.realms>=3 },
+  { id:'rain-time', group:'special', rarity:'legendary', condition:s=>s.realms>=5 },
   // ─── Milestone (2) ─────────────────────────────────
   { id: 'first-blood', icon: '⚔️', group: 'special', rarity: 'common', chain: null, condition: (s) => s.articles >= 1 || s.projects >= 1 || s.moments >= 1 },
   { id: 'comeback', icon: '🔄', group: 'special', rarity: 'uncommon', chain: null, condition: (s) => s.comeback }

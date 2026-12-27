@@ -129,7 +129,7 @@ body.body-night .md-editor-preview p,
 body.body-night .md-editor-preview li,
 body.body-night .md-editor-preview td,
 body.body-night .md-editor-preview th,
-body.body-night .md-editor-preview span,
+body.body-night .md-editor-preview span:not(pre span),
 body.body-night .md-editor-preview strong,
 body.body-night .md-editor-preview em,
 body.body-night .md-editor-preview label {

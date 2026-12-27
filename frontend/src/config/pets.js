@@ -7,7 +7,16 @@
  *   Other rows: random actions (auto-detected)
  */
 
+// Petdex 的最后两行（如有）是视线方向。动作各行尾部有透明留空。
+const petdexActions = [8, 8, 4, 5, 8, 6, 6, 6]
+
 export const PET_LIST = [
+  { id: 'deepseek-drool', name: '流口水 DeepSeek 酱', sprite: '/pets/deepseek-drool-4198c0371a.webp', thumb: '/pets/thumbs/deepseek-drool-4198c0371a.webp', format: 'webp', cols: 8, rows: 11, actions: petdexActions },
+  { id: 'deepseek', name: 'DeepSeek 酱', sprite: '/pets/deepseek-1c5ed489a7.webp', thumb: '/pets/thumbs/deepseek-1c5ed489a7.webp', format: 'webp', cols: 8, rows: 9, actions: petdexActions },
+  { id: 'blue-whale-girl', name: '蓝色大肥鱼', sprite: '/pets/blue-whale-girl-661e2543e1.webp', thumb: '/pets/thumbs/blue-whale-girl-661e2543e1.webp', format: 'webp', cols: 8, rows: 11, actions: petdexActions, credit: 'evensmith341 · CC BY-NC' },
+  { id: 'gpt-dragon-girl', name: 'GPT 龙娘', sprite: '/pets/gpt-dragon-girl-709e356f3d.webp', thumb: '/pets/thumbs/gpt-dragon-girl-709e356f3d.webp', format: 'webp', cols: 8, rows: 11, actions: petdexActions },
+  { id: 'claude-daxiaojie', name: 'Claude 大小姐', sprite: '/pets/claude-daxiaojie-e7b6c17b2a.webp', thumb: '/pets/thumbs/claude-daxiaojie-e7b6c17b2a.webp', format: 'webp', cols: 8, rows: 11, actions: petdexActions },
+  { id: 'lian-3', name: 'Lian', sprite: '/pets/lian-3-6e7b6a202d.webp', thumb: '/pets/thumbs/lian-3-6e7b6a202d.webp', format: 'webp', cols: 8, rows: 9, actions: petdexActions },
   { id: 'rem-xl', name: '雷姆', sprite: '/pets/rem-xl.webp', thumb: '/pets/thumbs/rem-xl.webp', format: 'webp', cols: 8, rows: 9 },
   { id: 'boba', name: 'Boba', sprite: '/pets/boba.webp', thumb: '/pets/thumbs/boba.webp', format: 'webp', cols: 8, rows: 11 },
   { id: 'boxcat', name: 'Boxcat', sprite: '/pets/boxcat.webp', thumb: '/pets/thumbs/boxcat.webp', format: 'webp', cols: 8, rows: 9 },

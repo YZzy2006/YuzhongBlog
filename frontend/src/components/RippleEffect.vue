@@ -1,101 +1,32 @@
 <template>
-  <canvas ref="canvasRef" class="ripple-effect-canvas" aria-hidden="true"></canvas>
+  <div ref="layer" class="click-waves" aria-hidden="true"></div>
 </template>
 
 <script setup>
 import { ref, onMounted, onBeforeUnmount } from 'vue'
 
-const canvasRef = ref(null)
-
-let ctx = null
-let ripples = []
-let animationId = null
-
-class Ripple {
-  constructor(x, y) {
-    this.x = x
-    this.y = y
-    this.r = 0
-    this.maxR = 60
-    this.opacity = 0.6
-    this.velocity = 2.5
-  }
-
-  update() {
-    this.r += this.velocity
-    this.velocity *= 0.96
-    this.opacity -= 0.015
-  }
-
-  draw() {
-    if (!ctx) return
-    ctx.beginPath()
-    ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2)
-    ctx.strokeStyle = `rgba(129, 140, 248, ${this.opacity})`
-    ctx.lineWidth = 2
-    ctx.stroke()
-
-    ctx.beginPath()
-    ctx.arc(this.x, this.y, this.r * 0.5, 0, Math.PI * 2)
-    ctx.fillStyle = `rgba(129, 140, 248, ${this.opacity * 0.3})`
-    ctx.fill()
-  }
+const layer = ref(null)
+const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+function click(event) {
+  if (!event.detail || reduced.matches || event.target.closest?.('.pond, input, textarea, [contenteditable=true]')) return
+  const root = layer.value
+  if (root.children.length >= 5) root.firstChild.remove()
+  const wave = document.createElement('i')
+  wave.style.left = event.clientX + 'px'
+  wave.style.top = event.clientY + 'px'
+  root.append(wave)
+  wave.addEventListener('animationend', () => wave.remove(), { once: true })
 }
-
-function resize() {
-  const canvas = canvasRef.value
-  canvas.width = window.innerWidth
-  canvas.height = window.innerHeight
-}
-
-function handleClick(e) {
-  ripples.push(new Ripple(e.clientX, e.clientY))
-}
-
-function animate() {
-  ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
-
-  ctx.shadowBlur = 15
-  ctx.shadowColor = 'rgba(129, 140, 248, 0.5)'
-
-  for (let i = 0; i < ripples.length; i++) {
-    ripples[i].update()
-    ripples[i].draw()
-    if (ripples[i].opacity <= 0) {
-      ripples.splice(i, 1)
-      i--
-    }
-  }
-  animationId = requestAnimationFrame(animate)
-}
-
-onMounted(() => {
-  const canvas = canvasRef.value
-  if (!canvas) return
-  ctx = canvas.getContext('2d')
-  if (!ctx) return
-
-  resize()
-  window.addEventListener('resize', resize)
-  window.addEventListener('click', handleClick)
-  animate()
-})
-
-onBeforeUnmount(() => {
-  if (animationId) cancelAnimationFrame(animationId)
-  window.removeEventListener('resize', resize)
-  window.removeEventListener('click', handleClick)
-  ripples = []
-})
+onMounted(() => window.addEventListener('click', click))
+onBeforeUnmount(() => window.removeEventListener('click', click))
 </script>
 
 <style scoped>
-.ripple-effect-canvas {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  pointer-events: none;
-  z-index: 9998;
+.click-waves { position:fixed; inset:0; overflow:hidden; pointer-events:none; z-index:9998 }
+.click-waves :deep(i) {
+  position:absolute; width:56px; height:56px; margin:-28px; border-radius:50%;
+  border:2px solid #89e3ed; box-shadow:0 0 6px #63ced596,inset 0 0 6px #63ced596;
+  animation:click-wave .46s ease-out forwards;
 }
+@keyframes click-wave { from { transform:scale(.14); opacity:.8 } to { transform:scale(1.45); opacity:0 } }
 </style>

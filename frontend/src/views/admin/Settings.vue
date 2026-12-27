@@ -26,11 +26,24 @@
         <div class="card-header"><span>{{ $t('adminSettings.filingInfo') }}</span></div>
       </template>
       <el-form :model="settings" label-position="top">
+        <div class="page-desc" style="margin-bottom: 12px">{{ $t('adminSettings.filingHint') }}</div>
         <el-form-item :label="$t('adminSettings.icpNumber')">
           <el-input v-model="settings.icp_number" :placeholder="$t('adminSettings.icpPlaceholder')" />
         </el-form-item>
+        <el-form-item :label="$t('adminSettings.icpNumberRainmeet')">
+          <el-input v-model="settings.icp_number_rainmeet" :placeholder="$t('adminSettings.icpNumberRainmeetPlaceholder')" />
+        </el-form-item>
+        <el-form-item :label="$t('adminSettings.icpNumberShunjumc')">
+          <el-input v-model="settings.icp_number_shunjumc" :placeholder="$t('adminSettings.icpNumberShunjumcPlaceholder')" />
+        </el-form-item>
         <el-form-item :label="$t('adminSettings.policeNumber')">
           <el-input v-model="settings.police_number" :placeholder="$t('adminSettings.policePlaceholder')" />
+        </el-form-item>
+        <el-form-item :label="$t('adminSettings.policeNumberRainmeet')">
+          <el-input v-model="settings.police_number_rainmeet" :placeholder="$t('adminSettings.policeNumberRainmeetPlaceholder')" />
+        </el-form-item>
+        <el-form-item :label="$t('adminSettings.policeNumberShunjumc')">
+          <el-input v-model="settings.police_number_shunjumc" :placeholder="$t('adminSettings.policeNumberShunjumcPlaceholder')" />
         </el-form-item>
         <el-form-item :label="$t('adminSettings.copyright')">
           <el-input v-model="settings.copyright" :placeholder="$t('adminSettings.copyrightPlaceholder')" />
@@ -96,15 +109,35 @@
         <el-form-item :label="$t('adminSettings.aboutBio')">
           <el-input v-model="settings.about_bio" type="textarea" :rows="6" :placeholder="$t('adminSettings.aboutBioPlaceholder')" />
         </el-form-item>
-        <el-form-item :label="$t('adminSettings.contactGithub')">
-          <el-input v-model="settings.contact_github" :placeholder="$t('adminSettings.contactGithubPlaceholder')" />
-        </el-form-item>
-        <el-form-item :label="$t('adminSettings.contactEmail')">
-          <el-input v-model="settings.contact_email" :placeholder="$t('adminSettings.contactEmailPlaceholder')" />
-        </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="handleSaveAbout" :loading="savingAbout">{{ $t('adminSettings.save') }}</el-button>
         </el-form-item>
+      </el-form>
+    </el-card>
+
+    <el-card class="settings-card social-settings-card">
+      <template #header><div class="card-header"><span>{{ $t('adminSettings.socialContacts') }}</span></div></template>
+      <p class="social-settings-hint">{{ $t('adminSettings.socialContactsHint') }}</p>
+      <el-form :model="settings" label-position="top" @submit.prevent="handleSaveContacts">
+        <el-form-item :label="$t('adminSettings.contactGithub')">
+          <el-input v-model="settings.contact_github" :placeholder="$t('adminSettings.contactGithubPlaceholder')" maxlength="500" />
+        </el-form-item>
+        <el-form-item :label="$t('adminSettings.contactQq')">
+          <el-input v-model="settings.contact_qq" :placeholder="$t('adminSettings.contactQqPlaceholder')" maxlength="32" />
+        </el-form-item>
+        <el-form-item :label="$t('adminSettings.contactQqEmail')">
+          <el-input v-model="settings.contact_qq_email" :placeholder="$t('adminSettings.contactQqEmailPlaceholder')" maxlength="254" />
+        </el-form-item>
+        <el-form-item :label="$t('adminSettings.contactGmail')">
+          <el-input v-model="settings.contact_gmail" :placeholder="$t('adminSettings.contactGmailPlaceholder')" maxlength="254" />
+        </el-form-item>
+        <el-form-item :label="$t('adminSettings.contactWechat')">
+          <el-input v-model="settings.contact_wechat" :placeholder="$t('adminSettings.contactWechatPlaceholder')" maxlength="64" />
+        </el-form-item>
+        <el-form-item :label="$t('adminSettings.otherContactEmail')">
+          <el-input v-model="settings.contact_email" :placeholder="$t('adminSettings.contactEmailPlaceholder')" maxlength="254" />
+        </el-form-item>
+        <el-form-item><el-button type="primary" native-type="submit" :loading="savingContacts">{{ $t('adminSettings.save') }}</el-button></el-form-item>
       </el-form>
     </el-card>
 
@@ -222,6 +255,7 @@ import { useAuthStore } from '../../stores/auth'
 import { ElMessage } from 'element-plus/es/components/message/index.mjs'
 import request from '../../utils/request'
 import FileUpload from '../../components/FileUpload.vue'
+import { normalizeContacts, safeContactLink, isContactEmail } from '../../utils/socialContacts'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -231,7 +265,11 @@ const settings = reactive({
   site_name: '',
   site_description: '',
   icp_number: '',
+  icp_number_rainmeet: '',
+  icp_number_shunjumc: '',
   police_number: '',
+  police_number_rainmeet: '',
+  police_number_shunjumc: '',
   copyright: '',
   video_ids: '',
   site_avatar: '',
@@ -240,12 +278,17 @@ const settings = reactive({
   about_subtitle: '',
   about_bio: '',
   contact_github: '',
-  contact_email: ''
+  contact_email: '',
+  contact_qq_email: '',
+  contact_gmail: '',
+  contact_qq: '',
+  contact_wechat: ''
 })
 const savingBasicInfo = ref(false)
 const savingFiling = ref(false)
 const savingVideo = ref(false)
 const savingAbout = ref(false)
+const savingContacts = ref(false)
 
 // --- Password ---
 const passwordForm = reactive({ oldPassword: '', newPassword: '', confirmPassword: '' })
@@ -402,6 +445,9 @@ async function loadSettings() {
         settings[key] = data[key]
       }
     })
+    const contacts = normalizeContacts(data)
+    settings.contact_qq_email = contacts.qqEmail
+    settings.contact_gmail = contacts.gmail
     // Load notification settings
     if (data.notify_system !== undefined) notifySettings.system = data.notify_system === 'true'
     if (data.notify_comment !== undefined) notifySettings.comment = data.notify_comment === 'true'
@@ -428,7 +474,7 @@ async function handleSaveBasicInfo() {
 }
 
 async function handleSaveFiling() {
-  await saveSettings({ icp_number: settings.icp_number, police_number: settings.police_number, copyright: settings.copyright }, savingFiling)
+  await saveSettings({ icp_number: settings.icp_number, icp_number_rainmeet: settings.icp_number_rainmeet, icp_number_shunjumc: settings.icp_number_shunjumc, police_number: settings.police_number, police_number_rainmeet: settings.police_number_rainmeet, police_number_shunjumc: settings.police_number_shunjumc, copyright: settings.copyright }, savingFiling)
 }
 
 async function handleSaveVideo() {
@@ -441,10 +487,38 @@ async function handleSaveAbout() {
     site_tagline: settings.site_tagline,
     about_cover: settings.about_cover,
     about_subtitle: settings.about_subtitle,
-    about_bio: settings.about_bio,
-    contact_github: settings.contact_github,
-    contact_email: settings.contact_email
+    about_bio: settings.about_bio
   }, savingAbout)
+}
+
+async function handleSaveContacts() {
+  const contacts = normalizeContacts(settings)
+  if (contacts.github && !safeContactLink(contacts.github)) {
+    ElMessage.error(t('adminSettings.invalidGithubLink'))
+    return
+  }
+  if (contacts.email && !isContactEmail(contacts.email)) {
+    ElMessage.error(t('adminSettings.invalidContactEmail'))
+    return
+  }
+  if (contacts.qqEmail && !isContactEmail(contacts.qqEmail, 'qq')) {
+    ElMessage.error(t('adminSettings.invalidQqEmail'))
+    return
+  }
+  if (contacts.gmail && !isContactEmail(contacts.gmail, 'gmail')) {
+    ElMessage.error(t('adminSettings.invalidGmail'))
+    return
+  }
+  const values = {
+    contact_github: contacts.github,
+    contact_qq: contacts.qq,
+    contact_email: contacts.email,
+    contact_qq_email: contacts.qqEmail,
+    contact_gmail: contacts.gmail,
+    contact_wechat: contacts.wechat
+  }
+  Object.assign(settings, values)
+  await saveSettings(values, savingContacts)
 }
 
 onMounted(() => {
@@ -454,6 +528,12 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.social-settings-hint {
+  margin: 0 0 18px;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
 .settings-card {
   margin-bottom: 16px;
 }

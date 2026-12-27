@@ -41,6 +41,8 @@ export default defineConfig({
     modulePreload: false,
     rollupOptions: {
       output: {
+        // Keep shared Vue/runtime code out of optional chart and editor chunks.
+        onlyExplicitManualChunks: true,
         manualChunks(id) {
           if (id.includes('node_modules')) {
             // Only split truly independent heavy libraries (no Vue dependency)

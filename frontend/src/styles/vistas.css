@@ -1,0 +1,77 @@
+/* Only the illustrated journal routes extend under the floating navigation. */
+.is-section:is([data-page=Music],[data-page=About],[data-page=Archive],[data-page=Moments],[data-page=Friends],[data-page=Articles],[data-page=Projects],[data-page=PhotoWall],[data-page=GameLibrary]) .main > .container {
+  width:100%; max-width:none; padding:0; isolation:isolate;
+}
+.is-section:is([data-page=Music],[data-page=About],[data-page=Archive],[data-page=Moments],[data-page=Friends],[data-page=Articles],[data-page=Projects],[data-page=PhotoWall],[data-page=GameLibrary]) > .back-btn {
+  left:1.5vw; color:#ffe3b1; background:#0c2339a8; border-color:#ffffff47;
+}
+.is-section .main .container :is(.about-page,.archive-page,.moments-page,.friends-container) {
+  max-width:none; padding-inline:0; width:100%;
+}
+.is-section .main .container :is(.archive-page,.moments-page,.friends-container)>:not(.vista,.back-to-top,.lightbox-overlay) {
+  width:min(88%,1820px); margin-inline:auto;
+}
+.is-section .main .container :is(.archive-page,.moments-page)>.search-sort-block {
+  margin-block:18px; gap:12px;
+}
+.is-section .main .container .archive-page>.view-mode-toggle { width:fit-content; margin-block:0 16px }
+.is-section .main .container :is(.moments-page,.archive-page)>.result-count { text-align:center; margin-bottom:15px }
+.is-section .main .container :is(.moments-page,.archive-page) .search-row { width:100%; max-width:950px; justify-content:center }
+.is-section .main .container :is(.archive-page,.moments-page) .search-wrap { max-width:690px; flex:1; min-width:0 }
+.is-section .main .container .archive-page :is(.list-container,.timeline-container) { max-width:1280px }
+.is-section .main .container .vista :focus-visible { outline:2px solid #ffd18b; outline-offset:4px }
+@media(max-width:740px) {
+  .is-section .main .container :is(.archive-page,.moments-page,.friends-container)>:not(.vista,.back-to-top,.lightbox-overlay) { width:calc(100% - 30px) }
+  .is-section .main .container :is(.archive-page,.moments-page) .search-wrap { flex:auto }
+}
+@media(prefers-reduced-motion:reduce) {
+  .is-section .main :is(.about-page,.archive-page,.moments-page,.friends-page) * { animation-duration:0s!important; animation-delay:0s!important; transition-duration:0s!important }
+}
+.is-section .main :is(.moments-page,.archive-page).is-night :is(.filter-toggle-btn,.sort-btn,.mode-btn) { color:#c4d9e6 }
+.is-section .main .moments-page .sort-toggle .sort-btn.active { color:var(--surface); background:var(--tint); box-shadow:none }
+.is-section .main .archive-page .view-mode-toggle .mode-btn.active { color:var(--surface) }
+.is-section .main :is(.moments-page,.archive-page).is-night .search-input::placeholder { color:#b1c2d2 }
+@media(max-width:768px) {
+  .is-section .main .container :is(.archive-page,.moments-page) .search-row { flex-direction:row; flex-wrap:wrap; align-items:center }
+  .is-section .main .container .archive-page .search-wrap { flex:1 }
+  .is-section .main .container .moments-page .search-wrap { flex-basis:100% }
+  .is-section .main .container .search-row :is(.filter-toggle-btn,.sort-toggle) { align-self:center }
+  .is-section .main .container .archive-page .mode-btn { min-width:42px }
+}
+
+/* Keep search, cards and paging on the same axis under a full-width scene. */
+.is-section .main > .container:has(.showcase) { container-type:inline-size; overflow-x:clip }
+.is-section .main .container :is(.articles-page,.photowall-page,.projects-page,.game-library-page) {
+  width:min(90%,1460px); max-width:none; padding-inline:0; margin-inline:auto;
+}
+.is-section .main .container .showcase { margin-inline:calc(50% - 50cqw); margin-bottom:24px }
+.is-section .main .container .game-library-page { padding-top:0 }
+.is-section .main .container .photowall-page:has(.photos-section) { padding-top:86px }
+.is-section .main .container :is(.projects-page,.articles-page,.photowall-page,.game-library-page) :is(.search-bar,.pw-search-row) {
+  position:relative;
+}
+@media(max-width:740px) {
+  .is-section .main .container :is(.articles-page,.photowall-page,.projects-page,.game-library-page) { width:calc(100% - 30px) }
+}
+
+/* Carry the lake's reflection through the legal footer in both themes. */
+#app .main-layout[data-page=Cosmos] + .site-footer {
+  color:#bbcfdb; border:0; background:#071e30;
+}
+#app .main-layout[data-page=Cosmos] + .site-footer a { color:inherit }
+.is-cosmos .lake::after {
+  content:""; position:absolute; pointer-events:none; inset:auto 0 0; z-index:-1; height:135px;
+  background:linear-gradient(transparent,#071e30);
+}
+/* Let the navigation footer emerge from the same background as the last row. */
+.is-section > .footer { border-top:0 }
+.is-section > .footer::before {
+  content:""; position:absolute; inset:auto 0 100%; height:44px; pointer-events:none;
+  background:linear-gradient(transparent,var(--color-footer-bg));
+}
+@media(max-width:768px) {
+  .is-section .main .container .moments-page > .result-count { padding-top:10px }
+}
+@media(prefers-reduced-motion:reduce) {
+  .showcase .objects,.showcase .objects button,.showcase .objects img { transition:none }
+}

@@ -125,4 +125,5 @@ defineProps({
   15% { transform: translateX(-1500px) translateY(1000px) rotate(-35deg); opacity: 0; }
   100% { transform: translateX(-1500px) translateY(1000px) rotate(-35deg); opacity: 0; }
 }
+@media (prefers-reduced-motion:reduce) { .midnight-sky, .midnight-sky * { animation:none!important } }
 </style>

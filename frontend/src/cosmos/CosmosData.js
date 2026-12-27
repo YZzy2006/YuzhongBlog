@@ -35,7 +35,7 @@ export async function fetchAllContent() {
         }
         return { config, items: Array.isArray(items) ? items : [] }
       } catch {
-        return { config, items: [] }
+        return { config, items: [], failed: true }
       }
     })
   )
@@ -52,6 +52,7 @@ export async function fetchAllContent() {
     if (tagRes.status === 'fulfilled') tags = Array.isArray(tagRes.value) ? tagRes.value : []
   } catch { /* ignore */ }
 
+  if (results.every(r => r.status === 'rejected' || r.value.failed)) throw new Error('No content sources available')
   const planets = []
   const allNodes = []
   let totalXP = 0
@@ -89,15 +90,20 @@ export async function fetchAllContent() {
         id: `${config.id}-${item.id || item.slug || i}`,
         type: config.type,
         planetIndex,
+        coverPreset: item.coverPreset,
+        titleEn: item.titleEn || item.nameEn || '',
         title: item.title || item.name || item.content?.substring(0, 30) || '',
-        subtitle: item.subtitle || item.description || item.category?.name || '',
+        subtitle: item.subtitle || item.description || item.summary || item.categoryName || item.category?.name || '',
         date: item.createdAt || item.date || item.entryDate || '',
-        coverUrl: item.coverImage || item.cover || item.thumbnail || '',
+        coverUrl: item.coverImage || item.coverUrl || item.cover || item.thumbnail || item.photos?.[0]?.url || '',
         tags: Array.isArray(item.tags) ? item.tags.map(t => typeof t === 'string' ? t : t.name) : typeof item.tags === 'string' && item.tags ? item.tags.split(',').map(s => s.trim()).filter(Boolean) : [],
         views: item.viewCount || item.views || 0,
         apiType: item.type || '',
         apiTag: item.tag || '',
-        link: `${config.linkPrefix}/${item[config.slugField] || item.id || ''}`,
+        link: config.type === 'album' ? '/photowall?album=' + encodeURIComponent(item.id)
+          : config.type === 'song' ? '/music?track=' + encodeURIComponent(item.name || '')
+          : config.type === 'notice' ? '/announcements?notice=' + encodeURIComponent(item.id)
+          : config.linkPrefix + '/' + encodeURIComponent(item[config.slugField] || item.id || ''),
         position: {
           x: planets[planetIndex].position.x + Math.cos(orbitAngle) * orbitRadius,
           y: planets[planetIndex].position.y + orbitY,

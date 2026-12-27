@@ -1,11 +1,20 @@
 <template>
   <div class="music-page" :class="{ 'is-night': isNight }">
-    <!-- Background blur -->
-    <div class="music-bg" v-if="currentSong?.coverUrl && !failedCovers.has(currentSong.coverUrl)">
-      <div class="music-bg-img" :style="{ backgroundImage: `url(${currentSong.coverUrl})` }"></div>
-      <div class="music-bg-overlay"></div>
-    </div>
-
+    <div class="listening-room" :class="{ immersive, spinning:isPlaying }" ref="room">
+      <div class="soundscape" aria-hidden="true"></div>
+      <header class="station">
+        <h1>{{ $t('music.title') }}</h1>
+        <span class="wave" aria-hidden="true" :class="{ playing:isPlaying }">
+          <i v-for="(bar,i) in [6,12,20,9,15,25,14,8,20,10,6]" :key="i" :style="{height:bar+'px', animationDelay: -i*.34+'s'}"></i>
+        </span>
+        <p>{{ $t('music.desc') }}</p>
+        <button v-if="currentSong" type="button" class="listen-mode" :aria-pressed="immersive" @click="immersive=!immersive">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path :d="immersive ? 'M8 3v5H3m13-5v5h5M3 16h5v5m8 0v-5h5' : 'M3 9V4h5m8 0h5v5M3 15v5h5m13-5v5h-5'"/>
+          </svg>
+          {{ locale.startsWith('en') ? (immersive?'Exit':'Immerse') : (immersive?'退出沉浸':'沉浸听歌') }}
+        </button>
+      </header>
     <!-- Loading -->
     <div v-if="isLoading" class="music-loading">
       <div class="music-loading-disc">♪</div>
@@ -14,38 +23,20 @@
 
     <!-- No songs -->
     <div v-else-if="playlist.length === 0" class="music-empty">
-      <div class="music-empty-icon">♫</div>
-      <span>{{ $t('music.noSongs') }}</span>
+      <ListeningDeck />
+      <span role="status">{{ $t(playlistFailed ? 'music.serviceUnavailable' : 'music.noSongs') }}</span>
+      <button class="retry-music" @click="fetchPlaylist">{{ $t('common.retry') }}</button>
     </div>
 
     <!-- Main content -->
     <div v-else class="music-content">
-      <div class="music-header">
-        <h1 class="music-title">{{ $t('music.title') }}</h1>
-        <p class="music-desc">{{ $t('music.desc') }}</p>
-      </div>
+
 
       <div class="music-grid">
         <!-- Left: Disc console -->
         <div class="music-disc-panel">
           <div class="disc-info-wrapper">
-            <div class="disc-area">
-              <div class="disc-glow" :class="{ active: isPlaying }"></div>
-              <div class="disc-shadow"></div>
-              <div class="disc-rotating" :class="{ spinning: isPlaying }">
-                <img
-                  v-if="currentSong?.coverUrl && !failedCovers.has(currentSong.coverUrl)"
-                  :src="currentSong.coverUrl"
-                  @error="onCoverError($event, currentSong.coverUrl)"
-                  alt="cover"
-                  class="disc-cover"
-                />
-                <div v-else class="disc-cover-placeholder">♪</div>
-                <div class="disc-center"></div>
-                <div class="disc-shine"></div>
-              </div>
-            </div>
-
+            <ListeningDeck :cover="currentSong?.coverUrl" :playing="isPlaying" />
             <div class="song-info">
               <h2 class="song-name">{{ currentSong?.name || '' }}</h2>
               <p class="song-artist">{{ currentSong?.artist || '' }}</p>
@@ -53,23 +44,27 @@
           </div>
 
           <div class="transport-wrapper">
-            <!-- Seek bar -->
-            <div class="seek-bar">
-              <input
-                type="range"
-                min="0"
-                max="100"
-                :value="progress"
-                @input="onSeek"
-                class="seek-input"
-                :style="seekStyle"
-              />
-              <div class="seek-time">
-                <span>{{ formatTime(currentTime) }}</span>
-                <span v-if="isBilibiliLoading" class="bilibili-loading">加载中...</span>
-                <span v-else>{{ formatTime(duration) }}</span>
+            <MusicClock v-slot="{ percent, time, seekEvents, seekStyle }">
+              <div class="seek-bar">
+                <input
+                  type="range"
+                  min="0"
+                  max="100"
+                  :value="percent"
+                  step=".1" :aria-label="$t('home.progress')" :disabled="!duration" :aria-valuetext="formatTime(time)" v-on="seekEvents"
+                  class="seek-input"
+                  :style="seekStyle"
+                />
+                <div class="seek-time">
+                  <span>{{ estimated ? '≈ ' : '' }}{{ formatTime(time) }}</span>
+                  <span role="status" v-if="problem">{{ problem }}</span>
+                  <span v-else-if="pending" role="status">{{ $t('music.buffering') }}</span>
+                  <span v-else-if="estimated">{{ $t('music.approximate') }}</span>
+                  <span>{{ formatTime(duration) }}</span>
+                </div>
               </div>
-            </div>
+            </MusicClock>
+              <button v-if="currentSong?.source === 'bilibili' && engaged" class="native-toggle" @click="showNative()">{{ $t('music.native') }}</button>
               <a
                 v-if="currentSong?.source === 'bilibili' && currentSong?.bvid"
                 :href="`https://www.bilibili.com/video/${currentSong.bvid}`"
@@ -78,21 +73,24 @@
                 class="bilibili-link"
               >{{ $t('music.watchOnBilibili') }} ↗</a>
 
+              <a v-if="currentSong?.source === 'netease'" :href="'https://music.163.com/song?id=' + currentSong.id"
+                class="bilibili-link" target="_blank" rel="noopener noreferrer">{{ $t('music.openNetease') }} ↗</a>
+
           <!-- Controls -->
           <div class="transport">
-            <button class="ctrl-btn mode-btn" @click="cyclePlayMode" :title="playModeLabel">
+            <button class="ctrl-btn mode-btn" @click="cyclePlayMode" :title="playModeLabel" :aria-label="playModeLabel">
               <svg v-if="playMode === 'loop'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
               <svg v-else-if="playMode === 'single'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/><text x="10" y="15" font-size="8" fill="currentColor" stroke="none" font-weight="bold">1</text></svg>
               <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
             </button>
-            <button class="ctrl-btn" @click="prev">
+            <button class="ctrl-btn" :aria-label="$t('home.prevTrack')" @click="prev">
               <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
             </button>
-            <button class="ctrl-btn play-btn" @click="togglePlay">
-              <svg v-if="!isPlaying" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            <button class="ctrl-btn play-btn" :aria-label="$t(engaged ? 'home.pauseTrack' : 'home.playTrack')" @click="togglePlay">
+              <svg v-if="!engaged" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
               <svg v-else viewBox="0 0 24 24" fill="currentColor"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
             </button>
-            <button class="ctrl-btn" @click="next">
+            <button class="ctrl-btn" :aria-label="$t('home.nextTrack')" @click="next">
               <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
             </button>
             <div class="volume-area" @mouseenter="onVolumeAreaMouseEnter" @mouseleave="onVolumeAreaMouseLeave">
@@ -102,12 +100,12 @@
                     type="range" min="0" max="1" step="0.01"
                     :value="isMuted ? 0 : volume"
                     @input="onVolumeInput"
-                    class="volume-input"
+                    class="volume-input" :aria-label="$t('gallery.volume')"
                     :style="volumeStyle"
                   />
                 </div>
               </Transition>
-              <button class="ctrl-btn volume-btn" :class="{ active: showVolume }" @click="onVolumeBtnClick">
+              <button class="ctrl-btn volume-btn" :aria-label="$t('gallery.volume')" :class="{ active: showVolume }" @click="onVolumeBtnClick">
                 <svg v-if="isMuted || volume === 0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
                 <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
               </button>
@@ -120,7 +118,15 @@
         </div>
 
         <!-- Right: Lyrics / Playlist / Video -->
-        <div class="music-right-panel">
+        <div v-if="immersive" class="solo">
+          <div class="ribbons" aria-hidden="true">
+            <i v-for="n in 31" :key="n" :style="{ '--bar': (10+Math.abs(Math.sin(n*3.78))*54*Math.sin(n*Math.PI/32))+'px', '--delay': -n*.17+'s' }"></i>
+          </div>
+          <div :key="currentSong?.id" class="solo-title">{{ currentSong?.name }}</div>
+          <div class="solo-artist">{{ currentSong?.artist }}</div>
+          <p :key="activeLyricIndex">{{ lyrics[activeLyricIndex]?.text || '♫' }}</p>
+        </div>
+        <div v-show="!immersive" class="music-right-panel">
           <div class="tab-bar-wrapper">
             <div class="tab-bar">
               <button
@@ -133,12 +139,7 @@
                 :class="{ active: activeTab === 'playlist' }"
                 @click="activeTab = 'playlist'"
               >{{ $t('music.playlist') }}</button>
-              <button
-                v-if="videoList.length > 0 && !isMobile"
-                class="tab-btn"
-                :class="{ active: activeTab === 'video' }"
-                @click="activeTab = 'video'"
-              >{{ $t('music.video') || '视频' }}</button>
+              <button class="tab-btn" @click="goToVideo">{{ $t('music.video') }}</button>
             </div>
           </div>
 
@@ -146,13 +147,13 @@
           <div v-if="activeTab === 'lyrics'" class="lyrics-panel tab-fade-in">
             <div class="lyrics-fade-top"></div>
             <div class="lyrics-fade-bottom"></div>
-            <div ref="lyricContainer" class="lyrics-scroll">
+            <div ref="lyricContainer" class="lyrics-scroll" @keydown.stop>
               <div class="lyrics-padding">
                 <div
                   v-for="(line, i) in lyrics"
                   :key="i"
                   :ref="el => { if (i === activeLyricIndex) activeLyricEl = el }"
-                  class="lyric-line"
+                  class="lyric-line" role="button" tabindex="0" @keydown.enter="onLyricClick(line)" @keydown.space.prevent="onLyricClick(line)"
                   :class="{ active: i === activeLyricIndex }"
                   @click="onLyricClick(line)"
                 >
@@ -164,45 +165,6 @@
                 </div>
               </div>
             </div>
-          </div>
-
-          <!-- Video Tab -->
-          <div v-if="activeTab === 'video'" class="video-tab-panel tab-fade-in">
-            <div v-if="videoList.length === 0" class="lyrics-empty">
-              <div class="lyrics-empty-icon">📺</div>
-              <p>{{ $t('video.noVideos') || '暂无视频' }}</p>
-            </div>
-            <template v-else>
-              <div class="video-tab-player">
-                <div class="video-tab-player-wrap" ref="videoTabContainerRef"></div>
-              </div>
-              <div class="video-tab-info">
-                <span class="video-tab-title">{{ currentVideo?.title }}</span>
-                <span class="video-tab-author">{{ currentVideo?.author }}</span>
-              </div>
-              <div class="video-seek-bar">
-                <input
-                  type="range" min="0" max="100"
-                  :value="videoProgress"
-                  @input="onVideoSeek"
-                  class="video-seek-input"
-                  :style="videoSeekStyle"
-                />
-                <div class="video-seek-time">
-                  <span>{{ formatVideoDuration(videoCurrentTime) }}</span>
-                  <span>{{ formatVideoDuration(videoDuration) }}</span>
-                </div>
-              </div>
-              <div class="video-tab-nav">
-                <button class="video-tab-nav-btn" @click="setVideoIndex((videoIndex - 1 + videoList.length) % videoList.length)">
-                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
-                </button>
-                <span class="video-tab-counter">{{ videoIndex + 1 }} / {{ videoList.length }}</span>
-                <button class="video-tab-nav-btn" @click="setVideoIndex((videoIndex + 1) % videoList.length)">
-                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
-                </button>
-              </div>
-            </template>
           </div>
 
           <!-- Playlist Tab -->
@@ -218,17 +180,17 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
               </button>
             </div>
-            <div class="playlist-list">
+            <div class="playlist-list" :aria-label="$t('music.playlist')">
               <TransitionGroup name="playlist-item">
                 <div
                   v-for="song in filteredPlaylist"
                   :key="song.id"
-                  class="playlist-item"
+                  class="playlist-item" role="button" tabindex="0" @keydown.enter="playSong(playlist.indexOf(song))" @keydown.space.prevent="playSong(playlist.indexOf(song))"
                   :class="{ active: song.id === currentSong?.id }"
                   @click="playSong(playlist.indexOf(song))"
                 >
                   <div class="playlist-cover">
-                    <img v-if="song.coverUrl && !failedCovers.has(song.coverUrl)" :src="song.coverUrl" @error="onCoverError($event, song.coverUrl)" alt="cover" loading="lazy" />
+                    <img v-if="song.coverUrl && !failedCovers.has(song.coverUrl)" :src="song.coverUrl" @error="failedCovers.add(song.coverUrl)" alt="cover" loading="lazy" />
                     <div v-else class="playlist-cover-placeholder">♪</div>
                     <!-- Playing indicator -->
                     <div v-if="song.id === currentSong?.id && isPlaying" class="playlist-playing">
@@ -237,7 +199,7 @@
                   </div>
                   <div class="playlist-info">
                     <span class="playlist-song-name">{{ song.name }}</span>
-                    <span class="playlist-song-artist">{{ song.artist }}</span>
+                    <span class="playlist-song-artist"><span v-if="unavailable.has(song.id)" class="failed-source">{{ $t('music.retryTrack') }} · </span>{{ song.artist }}</span>
                   </div>
                 </div>
               </TransitionGroup>
@@ -246,127 +208,88 @@
         </div>
       </div>
 
-      <!-- Bottom: Video Showcase -->
-      <div v-if="videoList.length > 0 && !isMobile" class="video-showcase">
-        <div class="video-showcase-header">
-          <div class="video-showcase-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
-          </div>
-          <div>
-            <h2 class="video-showcase-title">{{ $t('video.title') || '云端影厅' }}</h2>
-            <p class="video-showcase-desc">{{ $t('video.desc') || '精选B站视频' }}</p>
-          </div>
-        </div>
-
-        <div class="video-showcase-grid">
-          <!-- Player -->
-          <div class="video-showcase-player">
-            <div class="video-showcase-player-wrap" ref="videoShowcaseContainerRef">
-              <div v-if="!videoActiveSrc || activeTab === 'video'" class="video-showcase-placeholder">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="video-showcase-placeholder-icon"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-              </div>
-            </div>
-            <div class="video-showcase-info">
-              <span class="video-showcase-video-title">{{ currentVideo?.title }}</span>
-              <span class="video-showcase-video-author">{{ currentVideo?.author }}</span>
-            </div>
-            <div v-if="videoActiveSrc" class="video-seek-bar">
-              <input
-                type="range" min="0" max="100"
-                :value="videoProgress"
-                @input="onVideoSeek"
-                class="video-seek-input"
-                :style="videoSeekStyle"
-              />
-              <div class="video-seek-time">
-                <span>{{ formatVideoDuration(videoCurrentTime) }}</span>
-                <span>{{ formatVideoDuration(videoDuration) }}</span>
-              </div>
-            </div>
-          </div>
-
-          <!-- List -->
-          <div class="video-showcase-list">
-            <div
-              v-for="(video, i) in videoList"
-              :key="video.bvid"
-              class="video-showcase-item"
-              :class="{ active: i === videoIndex }"
-              @click="onVideoClick(i)"
-            >
-              <div class="video-showcase-thumb">
-                <img v-if="video.cover && !failedCovers.has(video.cover)" :src="proxyCoverUrl(video.cover)" loading="lazy" @error="onCoverError($event, video.cover)" alt="cover" />
-                <div v-else class="video-showcase-thumb-placeholder">▶</div>
-                <div v-if="i === videoIndex && videoActive && videoPlaying" class="video-showcase-playing">
-                  <span></span><span></span><span></span>
-                </div>
-                <span v-if="video.duration" class="video-showcase-duration">{{ formatVideoDuration(video.duration) }}</span>
-              </div>
-              <div class="video-showcase-item-info">
-                <span class="video-showcase-item-title">{{ video.title }}</span>
-                <span class="video-showcase-item-author">{{ video.author }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
     </div>
+    </div>
+    <VideoTheatre />
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import ListeningDeck from '../components/ListeningDeck.vue'
+import { inject, ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute } from 'vue-router'
 import { useMusicPlayer } from '../composables/useMusicPlayer'
-import { useVideoPlayer } from '../composables/useVideoPlayer'
-import request from '../utils/request'
+import VideoTheatre from '../components/VideoTheatre.vue'
+import MusicClock from '../components/MusicClock.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
+const immersive = ref(false)
+const room = ref(null)
+let visibility
+function exitSolo(event) {
+  if (event.key === 'Escape') immersive.value = false
+}
+onMounted(() => {
+  window.addEventListener('keydown', exitSolo)
+  if (!window.IntersectionObserver) return
+  visibility = new IntersectionObserver(([entry]) => {
+    entry.target.classList.toggle('out-of-view', !entry.isIntersecting)
+  })
+  visibility.observe(room.value)
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', exitSolo)
+  visibility?.disconnect()
+})
 
 const {
-  playlist, currentSong, isPlaying, progress, currentTime, duration,
-  currentLyric, lyrics, activeLyricIndex, isLoading, isBilibiliLoading, isMobile, volume, isMuted, playMode,
-  initialize, play, pause, togglePlay, next, prev, seek, setVolume, toggleMute,
+  playlist, currentSong, isPlaying, engaged, pending, problem, unavailable, estimated, showNative, duration,
+  lyrics, activeLyricIndex, isLoading, volume, isMuted, playMode,
+  initialize, fetchPlaylist, playlistFailed, togglePlay, next, prev, seek, setVolume, toggleMute,
   cyclePlayMode, playSong, formatTime
 } = useMusicPlayer()
 
-const {
-  videoList, videoIndex, videoActive, currentVideo,
-  videoCurrentTime, videoDuration, videoPlaying,
-  setVideoIndex, setVideoActive, stopAllVideos, videoSeek
-} = useVideoPlayer()
-
+function goToVideo() {
+  document.getElementById('video-theatre')?.scrollIntoView({ behavior:matchMedia('(prefers-reduced-motion:reduce)').matches ? 'instant' : 'smooth' })
+}
 const activeTab = ref('lyrics')
 const searchQuery = ref('')
+const route = useRoute()
+watch(() => route.query.track, (track, previous) => {
+  if (route.name !== 'Music') return
+  if (typeof track === 'string') {
+    immersive.value = false
+    activeTab.value = 'playlist'
+    searchQuery.value = track
+  } else if (previous) searchQuery.value = ''
+}, { immediate: true })
 const showVolume = ref(false)
 const showBilibiliVolTip = ref(false)
 const isTouchDevice = ref(false)
 let bilibiliVolTipTimer = null
 const lyricContainer = ref(null)
 let activeLyricEl = null
-const isNight = ref(document.body.classList.contains('body-night'))
-const failedCovers = reactive(new Set())
-
-// Single shared video iframe — moved between tab and showcase, never destroyed
-const videoTabContainerRef = ref(null)
-const videoShowcaseContainerRef = ref(null)
-let iframeEl = null
-
-const videoActiveSrc = computed(() => {
-  if (!videoActive.value) return ''
-  const v = currentVideo.value
-  if (!v?.bvid) return ''
-  return `https://player.bilibili.com/player.html?bvid=${v.bvid}&autoplay=0&high_quality=1&danmaku=0`
+const isNight = inject('journalNight', ref(false))
+watch(immersive, async value => {
+  if (value || activeTab.value !== 'lyrics') return
+  await nextTick()
+  if (activeLyricEl && lyricContainer.value) {
+    const list = lyricContainer.value
+    list.scrollTop = activeLyricEl.offsetTop - (list.clientHeight - activeLyricEl.offsetHeight) / 2
+  }
 })
-
-function onCoverError(e, url) {
-  e.target.style.display = 'none'
-  if (url) failedCovers.add(url)
+const failedCovers = ref(new Set())
+// Warm the connections on this page without downloading any track.
+const connections = []
+function connect(origin) {
+  if (navigator.connection?.saveData || document.head.querySelector('link[rel="preconnect"][href="'+origin+'"]')) return
+  const hint = document.createElement('link')
+  hint.rel = 'preconnect'
+  hint.href = origin
+  connections.push(hint)
+  document.head.appendChild(hint)
 }
-
-const seekStyle = computed(() => ({
-  background: `linear-gradient(to right, #3b82f6 ${progress.value}%, rgba(0,0,0,0.15) 0)`
-}))
 
 const volumeStyle = computed(() => ({
   background: `linear-gradient(to right, #3b82f6 ${(isMuted.value ? 0 : volume.value) * 100}%, rgba(0,0,0,0.15) 0)`
@@ -385,10 +308,6 @@ const filteredPlaylist = computed(() => {
     (s.artist || '').toLowerCase().includes(q)
   )
 })
-
-function onSeek(e) {
-  seek(Number(e.target.value))
-}
 
 function onVolumeInput(e) {
   if (currentSong.value?.source === 'bilibili') {
@@ -437,223 +356,50 @@ function onDocumentClick() {
 
 function onLyricClick(line) {
   if (duration.value > 0) {
-    seek((line.time / duration.value) * 100)
-  }
-}
-
-function onVideoClick(i) {
-  setVideoIndex(i)
-  setVideoActive(true)
-  if (isPlaying.value) pause()
-}
-
-function moveVideoIframe() {
-  nextTick(() => {
-    requestAnimationFrame(() => {
-      const container = activeTab.value === 'video'
-        ? videoTabContainerRef.value
-        : videoShowcaseContainerRef.value
-      if (!container) return
-
-      if (!iframeEl) {
-        iframeEl = document.createElement('iframe')
-
-        iframeEl.frameBorder = '0'
-        iframeEl.allowFullscreen = true
-        iframeEl.scrolling = 'no'
-        iframeEl.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;'
-      }
-      if (iframeEl.parentElement !== container) {
-        if (iframeEl.parentElement) iframeEl.remove()
-        container.appendChild(iframeEl)
-      }
-      if (iframeEl.src !== videoActiveSrc.value) {
-        iframeEl.src = videoActiveSrc.value
-      }
-    })
-  })
-}
-
-function proxyCoverUrl(url) {
-  if (!url) return ''
-  return `/api/video/cover?url=${encodeURIComponent(url)}`
-}
-
-function formatVideoDuration(sec) {
-  if (!sec || isNaN(sec)) return ''
-  const m = Math.floor(sec / 60)
-  const s = Math.floor(sec % 60)
-  return `${m}:${s.toString().padStart(2, '0')}`
-}
-
-const videoProgress = computed(() =>
-  videoDuration.value > 0 ? (videoCurrentTime.value / videoDuration.value) * 100 : 0
-)
-
-const videoSeekStyle = computed(() => ({
-  background: `linear-gradient(to right, #3b82f6 ${videoProgress.value}%, rgba(0,0,0,0.15) 0)`
-}))
-
-function onVideoSeek(e) {
-  const percent = Number(e.target.value)
-  if (videoDuration.value > 0) {
-    videoSeek((percent / 100) * videoDuration.value)
+    seek(Math.min(100, (line.time / duration.value) * 100))
   }
 }
 
 // Auto-scroll lyrics
-watch(activeLyricIndex, async () => {
+watch([activeLyricIndex, activeTab, lyrics, () => route.name], async () => {
+  if (route.name !== 'Music' || activeTab.value !== 'lyrics') return
   await nextTick()
   if (activeLyricEl && lyricContainer.value) {
     const container = lyricContainer.value
     const el = activeLyricEl
     const top = el.offsetTop - container.offsetHeight / 2 + el.offsetHeight / 2
-    container.scrollTo({ top, behavior: 'smooth' })
+    container.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'instant' : 'smooth' })
   }
 })
-
-// Video ↔ Music mutual exclusion
-watch(activeTab, (tab) => {
-  if (tab === 'video') {
-    setVideoActive(true)
-    if (isPlaying.value) pause()
-  }
-})
-
-// Music starts → pause video (keep iframe visible in showcase)
-watch(isPlaying, (playing) => {
-  if (playing) stopAllVideos()
-})
-
-// Video starts playing → pause music
-watch(videoPlaying, (playing) => {
-  if (playing && isPlaying.value) pause()
-})
-
-// Single iframe management: src change + positioning
-watch(videoActiveSrc, (src) => {
-  // Reset progress when video changes
-  videoCurrentTime.value = 0
-  videoDuration.value = 0
-  videoPlaying.value = false
-  if (src) moveVideoIframe()
-  else {
-    iframeEl?.remove()
-    iframeEl = null
-  }
-})
-
-watch(activeTab, () => {
-  if (videoActiveSrc.value) moveVideoIframe()
-})
-
-let observer = null
-
-function onBilibiliMessage(event) {
-  try {
-    const originHost = new URL(event.origin).hostname
-    if (!originHost.endsWith('.bilibili.com') && originHost !== 'bilibili.com') return
-  } catch { return }
-  try {
-    const msg = typeof event.data === 'string' ? JSON.parse(event.data) : event.data
-    if (!msg || typeof msg !== 'object') return
-    const type = msg.event || msg.type
-    const data = msg.data || msg
-    if (type === 'info' && data.currentTime != null) {
-      videoCurrentTime.value = data.currentTime
-      if (data.duration > 0) videoDuration.value = data.duration
-    } else if (type === 'timeupdate' || type === 'playing') {
-      if (data.currentTime != null) videoCurrentTime.value = data.currentTime
-      if (data.duration > 0) videoDuration.value = data.duration
-      videoPlaying.value = true
-    } else if (type === 'onStateChange') {
-      if (data === 1) videoPlaying.value = true
-      else if (data === 2) videoPlaying.value = false
-      else if (data === 0) { videoPlaying.value = false; videoCurrentTime.value = videoDuration.value }
-    } else if (type === 'play') {
-      videoPlaying.value = true
-    } else if (type === 'pause' || type === 'paused') {
-      videoPlaying.value = false
-    } else if (type === 'ended') {
-      videoPlaying.value = false
-      videoCurrentTime.value = videoDuration.value
-    }
-  } catch {}
-}
 
 onMounted(() => {
   initialize()
+  connect('https://music.163.com')
+  connect('https://player.bilibili.com')
   isTouchDevice.value = 'ontouchstart' in window || navigator.maxTouchPoints > 0
-  if (!isMobile.value) {
-    fetchVideos()
-  } else {
-    // On mobile, ensure we don't land on the video tab
-    if (activeTab.value === 'video') activeTab.value = 'lyrics'
-  }
-  observer = new MutationObserver(() => {
-    isNight.value = document.body.classList.contains('body-night')
-  })
-  observer.observe(document.body, { attributes: true, attributeFilter: ['class'] })
-  window.addEventListener('message', onBilibiliMessage)
   document.addEventListener('click', onDocumentClick)
 })
 
-async function fetchVideos() {
-  try {
-    const data = await request.get('/api/video/list')
-    if (data && data.length > 0) videoList.value = data
-  } catch { /* ignore */ }
-}
-
 onUnmounted(() => {
-  observer?.disconnect()
-  window.removeEventListener('message', onBilibiliMessage)
   document.removeEventListener('click', onDocumentClick)
-  iframeEl?.remove()
-  iframeEl = null
   clearTimeout(bilibiliVolTipTimer)
+  connections.forEach(hint => hint.remove())
 })
 </script>
 
 <style scoped>
+.failed-source { color:#ffbe83 }
+.native-toggle { display:block; margin:0 auto 5px; padding:4px 12px; background:#ffffff12; color:#ffdaac; border:1px solid #ffdaac44; border-radius:18px; cursor:pointer }
+.native-toggle:hover { background:#ffffff24 }
 /* ========== Page Root ========== */
 .music-page {
-  min-height: 100vh;
+  min-height: 60vh;
   position: relative;
-  padding: 80px 0 40px;
+  padding: 0 0 40px;
   display: flex;
   flex-direction: column;
 }
 
-/* ========== Background ========== */
-.music-bg {
-  position: fixed;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-}
-
-.music-bg-img {
-  position: absolute;
-  inset: -10%;
-  background-size: cover;
-  background-position: center;
-  filter: blur(50px) saturate(1.5);
-  opacity: 0.4;
-  transition: opacity 1s ease;
-}
-
-.music-bg-overlay {
-  position: absolute;
-  inset: 0;
-  background: rgba(255, 255, 255, 0.4);
-  backdrop-filter: blur(8px);
-}
-
-.is-night .music-bg-img { opacity: 0.2; }
-.is-night .music-bg-overlay { background: rgba(0, 0, 0, 0.4); }
-
-/* ========== Loading & Empty ========== */
 .music-loading, .music-empty {
   position: relative;
   z-index: 1;
@@ -685,7 +431,11 @@ onUnmounted(() => {
   letter-spacing: 0.1em;
 }
 
-.music-empty-icon { font-size: 48px; opacity: 0.3; }
+.music-empty { min-height:clamp(300px,46svh,520px); border-radius:24px; border:1px solid var(--line); background:radial-gradient(ellipse at 50% 35%,#a599de29,transparent 70%),var(--surface) }
+.music-empty span { color:var(--muted) }
+.retry-music { border-radius:22px; cursor:pointer; padding:9px 24px; color:var(--tint); border:1px solid var(--line); background:var(--surface) }
+.retry-music:hover { border-color:currentColor }
+
 
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -774,119 +524,6 @@ onUnmounted(() => {
   margin-top: auto;
   flex-shrink: 0;
 }
-
-/* ========== Disc Area ========== */
-.disc-area {
-  position: relative;
-  width: 160px;
-  height: 160px;
-  margin-bottom: 24px;
-  flex-shrink: 0;
-  aspect-ratio: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.disc-glow {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 85%;
-  height: 85%;
-  background: rgba(59, 130, 246, 0.25);
-  border-radius: 50%;
-  filter: blur(35px);
-  opacity: 0.2;
-  transition: all 1s ease;
-  z-index: 0;
-}
-
-.disc-glow.active {
-  opacity: 0.9;
-  transform: scale(1.05);
-}
-
-.disc-shadow {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 90%;
-  height: 90%;
-  border-radius: 50%;
-  box-shadow: 0 0 40px -5px rgba(59, 130, 246, 0.4);
-  z-index: 0;
-}
-
-.disc-rotating {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-  overflow: hidden;
-  border: 4px solid rgba(255, 255, 255, 0.8);
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-  transition: transform 0.7s ease;
-  z-index: 10;
-}
-
-.disc-rotating.spinning {
-  animation: spin 20s linear infinite;
-}
-
-.disc-rotating:not(.spinning) {
-  transform: scale(0.95);
-}
-
-.disc-cover {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.disc-cover-placeholder {
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(135deg, #3b82f6, #60a5fa);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: white;
-  font-size: 40px;
-}
-
-.disc-center {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: 40px;
-  height: 40px;
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(12px);
-  border-radius: 50%;
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.1);
-  border: 1px solid rgba(203, 213, 225, 1);
-  z-index: 30;
-}
-
-.is-night .disc-center {
-  background: rgba(30, 41, 59, 0.9);
-  border-color: rgba(51, 65, 85, 1);
-}
-
-.disc-shine {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  pointer-events: none;
-  opacity: 0.2;
-  background: conic-gradient(from 0deg, transparent, rgba(255,255,255,0.4), transparent, rgba(255,255,255,0.4), transparent);
-  z-index: 20;
-}
-
-.is-night .disc-rotating { border-color: rgba(100, 116, 139, 0.8); }
 
 /* ========== Song Info ========== */
 .song-info {
@@ -1539,421 +1176,6 @@ onUnmounted(() => {
 .playlist-item-enter-from { opacity: 0; transform: translateY(8px); }
 .playlist-item-leave-to { opacity: 0; transform: scale(0.95); }
 
-/* ========== Video Tab ========== */
-.video-tab-panel {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.video-tab-player {
-  flex-shrink: 0;
-  background: #000;
-  border-radius: 8px;
-  overflow: hidden;
-  margin: 8px 16px 0;
-}
-
-.video-tab-player-wrap {
-  position: relative;
-  width: 100%;
-  padding-top: 56.25%;
-}
-
-.video-tab-iframe {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.video-tab-info {
-  display: flex;
-  flex-direction: column;
-  padding: 10px 16px 0;
-}
-
-.video-tab-title {
-  font-size: 14px;
-  font-weight: 700;
-  color: #1e293b;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.is-night .video-tab-title { color: #e2e8f0; }
-
-.video-tab-author {
-  font-size: 11px;
-  color: #94a3b8;
-  margin-top: 2px;
-}
-
-.video-tab-nav {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  padding: 8px 16px 12px;
-}
-
-.video-tab-nav-btn {
-  width: 32px;
-  height: 32px;
-  border: none;
-  background: rgba(59, 130, 246, 0.08);
-  cursor: pointer;
-  color: #3b82f6;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  transition: all 0.15s ease;
-}
-
-.video-tab-nav-btn:hover {
-  background: rgba(59, 130, 246, 0.15);
-  transform: scale(1.05);
-}
-
-.is-night .video-tab-nav-btn {
-  background: rgba(96, 165, 250, 0.1);
-  color: #60a5fa;
-}
-
-.video-tab-nav-btn svg { width: 16px; height: 16px; }
-
-.video-tab-counter {
-  font-size: 12px;
-  color: #94a3b8;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-/* ========== Video Seek Bar ========== */
-.video-seek-bar {
-  width: 100%;
-  padding: 0 4px;
-  margin: 8px 0;
-}
-
-.video-seek-input {
-  width: 100%;
-  height: 4px;
-  border-radius: 2px;
-  appearance: none;
-  -webkit-appearance: none;
-  outline: none;
-  cursor: pointer;
-  border: none;
-}
-
-.video-seek-input::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #3b82f6;
-  cursor: pointer;
-  box-shadow: 0 0 4px rgba(59, 130, 246, 0.4);
-}
-
-.video-seek-input::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #3b82f6;
-  cursor: pointer;
-  border: none;
-  box-shadow: 0 0 4px rgba(59, 130, 246, 0.4);
-}
-
-.video-seek-time {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11px;
-  color: #94a3b8;
-  margin-top: 4px;
-  font-variant-numeric: tabular-nums;
-}
-
-.is-night .video-seek-time { color: #64748b; }
-
-/* ========== Video Showcase ========== */
-.video-showcase {
-  margin-top: 32px;
-  background: rgba(255, 255, 255, 0.4);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.4);
-  border-radius: 32px;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
-  padding: 24px;
-  overflow: hidden;
-  animation: fade-in-up 0.8s ease-out 0.2s both;
-}
-
-.is-night .video-showcase {
-  background: rgba(30, 41, 59, 0.5);
-  border-color: rgba(255, 255, 255, 0.1);
-}
-
-.video-showcase-header {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 20px;
-}
-
-.video-showcase-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: rgba(59, 130, 246, 0.1);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.video-showcase-icon svg {
-  width: 20px;
-  height: 20px;
-  color: #3b82f6;
-}
-
-.video-showcase-title {
-  font-size: 20px;
-  font-weight: 900;
-  color: #1e293b;
-  letter-spacing: -0.01em;
-  transition: color 0.7s ease;
-}
-
-.video-showcase-desc {
-  font-size: 12px;
-  color: #64748b;
-  font-weight: 500;
-  margin-top: 2px;
-  transition: color 0.7s ease;
-}
-
-.is-night .video-showcase-title { color: #e2e8f0; }
-.is-night .video-showcase-desc { color: #64748b; }
-
-.video-showcase-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-/* Player */
-.video-showcase-player {
-  flex-shrink: 0;
-}
-
-.video-showcase-player-wrap {
-  position: relative;
-  width: 100%;
-  padding-top: 56.25%;
-  border-radius: 16px;
-  overflow: hidden;
-  background: #000;
-}
-
-.video-showcase-iframe {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-}
-
-.video-showcase-placeholder {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #1e293b, #334155);
-}
-
-.video-showcase-placeholder-icon {
-  width: 48px;
-  height: 48px;
-  color: rgba(255, 255, 255, 0.3);
-}
-
-.video-showcase-info {
-  display: flex;
-  flex-direction: column;
-  padding: 12px 4px 0;
-}
-
-.video-showcase-video-title {
-  font-size: 16px;
-  font-weight: 900;
-  color: #1e293b;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: color 0.7s ease;
-}
-
-.video-showcase-video-author {
-  font-size: 12px;
-  color: #64748b;
-  font-weight: 500;
-  margin-top: 4px;
-}
-
-.is-night .video-showcase-video-title { color: #e2e8f0; }
-.is-night .video-showcase-video-author { color: #64748b; }
-
-/* List */
-.video-showcase-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  max-height: 320px;
-  overflow-y: auto;
-  padding-right: 4px;
-}
-
-.video-showcase-list::-webkit-scrollbar { width: 4px; }
-.video-showcase-list::-webkit-scrollbar-track { background: transparent; }
-.video-showcase-list::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.1); border-radius: 4px; }
-.is-night .video-showcase-list::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); }
-
-.video-showcase-item {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px;
-  border-radius: 12px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  border: 1px solid transparent;
-}
-
-.video-showcase-item:hover {
-  background: rgba(255, 255, 255, 0.3);
-}
-
-.is-night .video-showcase-item:hover {
-  background: rgba(30, 41, 59, 0.4);
-}
-
-.video-showcase-item.active {
-  background: rgba(255, 255, 255, 0.6);
-  border-color: rgba(59, 130, 246, 0.3);
-}
-
-.is-night .video-showcase-item.active {
-  background: rgba(30, 41, 59, 0.8);
-}
-
-.video-showcase-thumb {
-  width: 96px;
-  height: 60px;
-  border-radius: 8px;
-  overflow: hidden;
-  position: relative;
-  flex-shrink: 0;
-  background: #e2e8f0;
-}
-
-.video-showcase-thumb img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.video-showcase-thumb-placeholder {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #3b82f6, #60a5fa);
-  color: white;
-  font-size: 16px;
-}
-
-.video-showcase-playing {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(1px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-}
-
-.video-showcase-playing span {
-  width: 2px;
-  background: white;
-  border-radius: 999px;
-  animation: barBounce 1s ease-in-out infinite;
-}
-
-.video-showcase-playing span:nth-child(1) { height: 8px; animation-delay: 0ms; }
-.video-showcase-playing span:nth-child(2) { height: 12px; animation-delay: 200ms; }
-.video-showcase-playing span:nth-child(3) { height: 6px; animation-delay: 400ms; }
-
-.video-showcase-duration {
-  position: absolute;
-  bottom: 4px;
-  right: 4px;
-  background: rgba(0, 0, 0, 0.7);
-  color: white;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 5px;
-  border-radius: 4px;
-  font-variant-numeric: tabular-nums;
-}
-
-.video-showcase-item-info {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  min-width: 0;
-  flex: 1;
-}
-
-.video-showcase-item-title {
-  font-size: 13px;
-  font-weight: 900;
-  color: #1e293b;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: color 0.2s ease;
-}
-
-.video-showcase-item.active .video-showcase-item-title {
-  color: #2563eb;
-}
-
-.video-showcase-item-author {
-  font-size: 10px;
-  font-weight: 500;
-  color: #64748b;
-  margin-top: 2px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.is-night .video-showcase-item-title { color: #e2e8f0; }
-.is-night .video-showcase-item.active .video-showcase-item-title { color: #60a5fa; }
-.is-night .video-showcase-item-author { color: #64748b; }
-
 /* ========== Entrance Animation ========== */
 @keyframes fade-in-up {
   from {
@@ -1984,10 +1206,6 @@ onUnmounted(() => {
 @media (min-width: 640px) {
   .music-content { padding: 0 24px; }
 
-  .disc-area {
-    width: 192px;
-    height: 192px;
-  }
 
   .music-disc-panel {
     min-height: 500px;
@@ -1996,7 +1214,7 @@ onUnmounted(() => {
 
 /* ========== Responsive: md (768px) ========== */
 @media (min-width: 768px) {
-  .music-page { padding: 112px 0 40px; }
+  .music-page { padding: 0 0 40px; }
 
   .music-content { padding: 0 40px; }
 
@@ -2026,18 +1244,8 @@ onUnmounted(() => {
     min-height: 0;
   }
 
-  .disc-area {
-    width: 240px;
-    height: 240px;
-    margin-bottom: 40px;
-  }
 
-  .disc-rotating { border-width: 6px; }
 
-  .disc-center {
-    width: 48px;
-    height: 48px;
-  }
 
   .song-info { padding: 0 16px; margin-bottom: 24px; }
   .song-name { font-size: 20px; }
@@ -2079,32 +1287,10 @@ onUnmounted(() => {
   .playlist-song-name { font-size: 15px; }
   .playlist-song-artist { font-size: 11px; }
 
-  .video-showcase { padding: 32px; margin-top: 40px; }
-  .video-showcase-header { margin-bottom: 24px; }
-  .video-showcase-title { font-size: 24px; }
-
-  .video-showcase-grid {
-    flex-direction: row;
-    gap: 24px;
-  }
-
-  .video-showcase-player {
-    flex: 7;
-    min-width: 0;
-  }
-
-  .video-showcase-list {
-    flex: 5;
-    max-height: 520px;
-  }
 }
 
 /* ========== Responsive: lg (1024px) ========== */
 @media (min-width: 1024px) {
-  .disc-area {
-    width: 256px;
-    height: 256px;
-  }
 
   .play-btn {
     width: 80px;
@@ -2138,3 +1324,4 @@ onUnmounted(() => {
   background: rgba(255, 255, 255, 0.1);
 }
 </style>
+<style scoped src="../styles/listening-room.css"></style>

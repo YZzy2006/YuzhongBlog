@@ -1,13 +1,9 @@
 <template>
   <div class="moments-page" :class="{ 'is-night': isNight }">
-    <!-- Title + Subtitle -->
-    <div class="page-header fade-in-up">
-      <h1 class="page-title">{{ $t('moments.title') }}</h1>
-      <p class="page-subtitle">
-        <svg class="subtitle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><path d="M12 2l2.09 6.26L21 9.27l-5 4.87L17.18 21 12 17.27 6.82 21 8 14.14l-5-4.87 6.91-1.01z"/></svg>
-        {{ $t('moments.description') }}
-      </p>
-    </div>
+    <JournalVista scene="mail" :title="$t('moments.title')">
+      <template #caption><p>{{ $t('moments.description') }}</p></template>
+      <PostcardDeck v-if="paginatedEntries.length" :items="paginatedEntries" :photos-for="photosFor" @broken="broken.add($event)" />
+    </JournalVista>
 
     <!-- Search + Sort + Filter -->
     <div class="search-sort-block fade-in-up">
@@ -103,19 +99,23 @@
 
     <!-- Cards: dual column -->
     <div v-if="!loading && paginatedEntries.length > 0" class="dual-column">
-      <div class="column">
+      <div v-for="(column,side) in [evenEntries, oddEntries]" :key="side" class="column">
         <div
-          v-for="(entry, idx) in evenEntries"
+          v-for="(entry, idx) in column"
           :key="entry.id"
-          class="moment-card fade-in-scroll"
-          :style="{ animationDelay: idx * 100 + 'ms', cursor: 'pointer' }"
+          class="moment-card fade-in-scroll" role="link" tabindex="0" @keydown.enter.self="goToDetail(entry.id)"
+          :style="{ animationDelay: idx * 100 + side * 50 + 'ms', cursor: 'pointer' }"
           @click="goToDetail(entry.id)"
         >
           <!-- Header: avatar + author + time -->
           <div class="card-header">
-            <div class="card-avatar" :style="avatarUrl ? { background: `url(${avatarUrl}) center/cover` } : {}">
-              <span v-if="!avatarUrl">{{ avatarInitial }}</span>
+            <div class="card-avatar">
+              <img v-if="avatarUrl" :src="avatarUrl" alt="" @error="avatarUrl = ''" />
+              <span v-else>{{ avatarInitial }}</span>
             </div>
+            <time v-if="entry.entryDate" class="postmark" :datetime="entry.entryDate">
+              <b>{{ entry.entryDate.slice(8,10) }}</b>{{ entry.entryDate.slice(0,7).replace('-',' / ') }}
+            </time>
             <div class="card-author-info">
               <h3 class="card-author-name">{{ authorName }}</h3>
               <div class="card-time">
@@ -125,76 +125,17 @@
             </div>
           </div>
 
-          <!-- Divider -->
-          <div class="card-divider"></div>
+          <MomentPhotos :images="photosFor(entry)" :title="entry.title"
+            @open="openLightbox" @broken="broken.add($event)" />
+          <h3 v-if="entry.title && entry.description && entry.title !== entry.description" class="moment-heading">{{ entry.title }}</h3>
 
           <!-- Content -->
-          <p class="card-content">{{ entry.description || entry.title }}</p>
-
-          <!-- Images grid -->
-          <div v-if="parseImages(entry).length" class="card-images-wrap">
-            <div class="card-images" :class="imgsClass(parseImages(entry).length)">
-              <div
-                v-for="(img, i) in parseImages(entry).slice(0, 9)"
-                :key="i"
-                class="card-img-cell"
-                @click.stop="openLightbox(parseImages(entry), i)"
-              >
-                <img :src="ossImg(img)" :alt="entry.title" loading="lazy" />
-                <div v-if="i === 8 && parseImages(entry).length > 9" class="img-more-overlay">
-                  +{{ parseImages(entry).length - 9 }}
-                </div>
-              </div>
-            </div>
-          </div>
+          <p class="card-content" :class="{ expanded: expanded.has(entry.id) }">{{ entry.description || entry.title }}</p>
+          <button v-if="entry.description?.length > 85 || entry.description?.split('\n').length>4" class="unfold" :aria-expanded="expanded.has(entry.id)" @click.stop="expanded.has(entry.id) ? expanded.delete(entry.id) : expanded.add(entry.id)">
+            {{ $t(expanded.has(entry.id) ? 'gallery.collapse' : 'gallery.expand') }}
+          </button>
 
           <!-- Bottom bar -->
-          <div class="card-bottom">
-            <span v-if="entry.category" class="card-category-tag">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-              {{ entry.category }}
-            </span>
-          </div>
-        </div>
-      </div>
-      <div class="column">
-        <div
-          v-for="(entry, idx) in oddEntries"
-          :key="entry.id"
-          class="moment-card fade-in-scroll"
-          :style="{ animationDelay: (idx * 100 + 50) + 'ms', cursor: 'pointer' }"
-          @click="goToDetail(entry.id)"
-        >
-          <!-- Header -->
-          <div class="card-header">
-            <div class="card-avatar" :style="avatarUrl ? { background: `url(${avatarUrl}) center/cover` } : {}">
-              <span v-if="!avatarUrl">{{ avatarInitial }}</span>
-            </div>
-            <div class="card-author-info">
-              <h3 class="card-author-name">{{ authorName }}</h3>
-              <div class="card-time">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="10" height="10"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                <span>{{ timeAgo(entry.entryDate) }}</span>
-              </div>
-            </div>
-          </div>
-          <div class="card-divider"></div>
-          <p class="card-content">{{ entry.description || entry.title }}</p>
-          <div v-if="parseImages(entry).length" class="card-images-wrap">
-            <div class="card-images" :class="imgsClass(parseImages(entry).length)">
-              <div
-                v-for="(img, i) in parseImages(entry).slice(0, 9)"
-                :key="i"
-                class="card-img-cell"
-                @click.stop="openLightbox(parseImages(entry), i)"
-              >
-                <img :src="ossImg(img)" :alt="entry.title" loading="lazy" />
-                <div v-if="i === 8 && parseImages(entry).length > 9" class="img-more-overlay">
-                  +{{ parseImages(entry).length - 9 }}
-                </div>
-              </div>
-            </div>
-          </div>
           <div class="card-bottom">
             <span v-if="entry.category" class="card-category-tag">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
@@ -225,14 +166,17 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import PostcardDeck from '../components/PostcardDeck.vue'
+import JournalVista from '../components/JournalVista.vue'
+import { inject, onActivated, onDeactivated, ref, computed, onMounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import request from '../utils/request'
 import ResourceError from '../components/ResourceError.vue'
 import DatePicker from '../components/DatePicker.vue'
 import ImageLightbox from '../components/ImageLightbox.vue'
-import { ossImg } from '../utils/oss'
+import MomentPhotos from '../components/MomentPhotos.vue'
+import { momentImages } from '../utils/momentImages'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -240,7 +184,7 @@ const router = useRouter()
 const entries = ref([])
 const loading = ref(true)
 const loadError = ref(false)
-const isNight = ref(document.body.classList.contains('body-night'))
+const isNight = inject('journalNight', ref(false))
 const showBackToTop = ref(false)
 const searchQuery = ref('')
 const activeTag = ref(null)
@@ -266,21 +210,12 @@ const lightboxVisible = ref(false)
 const lightboxImages = ref([])
 const lightboxIndex = ref(0)
 
-const imageCache = new WeakMap()
-function parseImages(entry) {
-  let cached = imageCache.get(entry)
-  if (cached) return cached
-  const imgs = []
-  if (entry.coverImage) imgs.push(entry.coverImage)
-  if (entry.images) {
-    try {
-      const arr = JSON.parse(entry.images)
-      if (Array.isArray(arr)) arr.forEach(u => { if (u && !imgs.includes(u)) imgs.push(u) })
-    } catch {}
-  }
-  imageCache.set(entry, imgs)
-  return imgs
-}
+const expanded = ref(new Set())
+const broken = ref(new Set())
+const photos = computed(() => new Map(paginatedEntries.value.map(e => [e.id,
+  momentImages(e).filter(url => !broken.value.has(url))
+])))
+function photosFor(entry) { return photos.value.get(entry.id) || [] }
 
 function openLightbox(images, idx) {
   lightboxImages.value = images
@@ -288,16 +223,8 @@ function openLightbox(images, idx) {
   lightboxVisible.value = true
 }
 
-function imgsClass(count) {
-  if (count <= 1) return 'imgs-1'
-  if (count === 2) return 'imgs-2'
-  if (count === 3) return 'imgs-3'
-  if (count === 4) return 'imgs-4'
-  return 'imgs-many'
-}
-
 // Site info
-const authorName = ref('')
+const authorName = ref(t('nav.brand'))
 const avatarUrl = ref('')
 
 const avatarInitial = computed(() => {
@@ -469,7 +396,6 @@ function scrollToTop() {
 }
 
 // === Night mode ===
-let nightObserver = null
 
 // === Load site info ===
 async function loadSiteInfo() {
@@ -500,31 +426,45 @@ async function loadEntries() {
 onMounted(() => {
   loadSiteInfo()
   loadEntries()
-  window.addEventListener('scroll', onScroll, { passive: true })
-  nightObserver = new MutationObserver(() => {
-    isNight.value = document.body.classList.contains('body-night')
-  })
-  nightObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] })
 })
 
-onUnmounted(() => {
-  if (nightObserver) { nightObserver.disconnect(); nightObserver = null }
+onActivated(() => window.addEventListener('scroll', onScroll, { passive: true }))
+onDeactivated(() => {
   window.removeEventListener('scroll', onScroll)
 })
 </script>
 
 <style scoped>
+.moments-page .dual-column { gap:clamp(26px,4vw,82px); padding-top:16px }
+.moments-page .column { gap:clamp(28px,3vw,64px) }
+.moments-page .column .moment-card { border-radius:3px 8px 28px 4px; box-shadow:4px 6px 0 var(--line),0 16px 32px #0e283518; rotate:-1deg; transition:rotate .5s,box-shadow .4s,scale .4s }
+.moments-page .column .moment-card:nth-child(even),.moments-page .column + .column .moment-card:nth-child(odd) { rotate:1.3deg }
+.moments-page .column .moment-card::after { content:''; position:absolute; top:0; left:41%; width:18%; height:15px; background:repeating-linear-gradient(52deg,#edbe8c7c 0 5px,#f1d09199 5px 10px); transform:rotate(-5deg); pointer-events:none }
+@media(min-width:768px) {
+ .moments-page .column + .column { margin-top:55px }
+ .moments-page .column .moment-card:is(:hover,:focus-visible) { rotate:0deg; scale:1.018; box-shadow:4px 6px 0 var(--line),0 25px 46px #0e283526 }
+}
+@media(max-width:767px) {
+ .moments-page .column .moment-card:nth-child(n) { rotate:0deg }
+}
+
+.card-avatar img { width:100%; height:100%; object-fit:cover }
+.card-author-info .card-author-name { max-width:100%; font-weight:700 }
+.moment-card .card-header { margin-bottom:10px }
+.moment-card .card-divider { margin:10px 0 }
+.moment-card.fade-in-scroll { padding:clamp(18px,2vw,28px); border-radius:22px }
+
 .moments-page {
-  width: 95%;
+  width: 100%;
   max-width: 1152px;
   margin: 0 auto;
-  padding: 24px 0 128px;
+  padding: 0 0 64px;
   min-height: 85vh;
   display: flex;
   flex-direction: column;
 }
 @media (min-width: 768px) {
-  .moments-page { width: 90%; padding: 40px 0 128px; }
+  .moments-page { padding-bottom: 90px; }
 }
 
 /* ===== Page Header ===== */
@@ -846,91 +786,6 @@ onUnmounted(() => {
 .is-night .card-content { color: #e2e8f0; }
 @media (min-width: 768px) {
   .card-content { font-size: 16px; margin-bottom: 24px; }
-}
-
-/* ===== Card Images Grid ===== */
-.card-images-wrap {
-  width: 100%;
-  display: flex;
-  justify-content: flex-start;
-  margin-bottom: 16px;
-}
-@media (min-width: 640px) {
-  .card-images-wrap { justify-content: center; }
-}
-@media (min-width: 768px) {
-  .card-images-wrap { margin-bottom: 24px; }
-}
-.card-images {
-  display: grid;
-  gap: 6px;
-  border-radius: 12px;
-  overflow: hidden;
-  max-width: 80%;
-}
-.card-images.imgs-1 { grid-template-columns: 1fr; max-width: 80%; }
-.card-images.imgs-2 { grid-template-columns: 1fr 1fr; }
-.card-images.imgs-3 { grid-template-columns: 1fr 1fr 1fr; }
-.card-images.imgs-4 { grid-template-columns: 1fr 1fr; max-width: 210px; }
-.card-images.imgs-many { grid-template-columns: 1fr 1fr 1fr; }
-.card-img-cell {
-  position: relative;
-  aspect-ratio: 1;
-  overflow: hidden;
-  cursor: zoom-in;
-  border-radius: 8px;
-  border: 1px solid rgba(0, 0, 0, 0.05);
-  background: rgba(226, 232, 240, 0.2);
-}
-.is-night .card-img-cell { border-color: rgba(255, 255, 255, 0.1); background: rgba(51, 65, 85, 0.2); }
-.card-images.imgs-1 .card-img-cell {
-  aspect-ratio: auto;
-  max-height: 300px;
-  border-radius: 12px;
-  background: transparent;
-  cursor: zoom-in;
-}
-.card-images.imgs-1 .card-img-cell img {
-  object-fit: contain;
-  transition: transform 0.5s;
-}
-.card-images.imgs-1 .card-img-cell:hover img {
-  transform: scale(1.05);
-}
-.card-img-cell img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  transition: transform 0.5s;
-}
-.card-img-cell:hover img { transform: scale(1.1); }
-.img-more-overlay {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: white;
-  font-size: 24px;
-  font-weight: 700;
-}
-.card-images.imgs-1 {
-  border: 1px solid rgba(226, 232, 240, 0.5);
-  border-radius: 16px;
-  overflow: hidden;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
-}
-.is-night .card-images.imgs-1 { border-color: rgba(255, 255, 255, 0.1); }
-.is-night .card-images.imgs-1 .card-img-cell { border-color: rgba(255, 255, 255, 0.1); }
-@media (min-width: 768px) {
-  .card-images { border-radius: 16px; gap: 8px; max-width: 320px; }
-  .card-images.imgs-1 { max-width: 280px; max-height: 400px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1); }
-  .card-images.imgs-1 .card-img-cell { border-radius: 16px; }
-  .card-img-cell { border-radius: 12px; }
 }
 
 /* ===== Card Bottom ===== */
@@ -1317,7 +1172,6 @@ onUnmounted(() => {
   .sort-toggle { align-self: flex-start; }
   .moment-card { border-radius: 16px; padding: 16px; }
   .card-content { font-size: 0.88rem; }
-  .card-images { max-width: 100%; }
   .back-to-top { bottom: 20px; right: 20px; width: 40px; height: 40px; }
   .filter-toggle-btn { align-self: flex-start; }
   .filter-row { flex-direction: column; gap: 0.5rem; }

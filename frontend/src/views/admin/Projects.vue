@@ -1007,7 +1007,7 @@ async function toggleStatus(project) {
   if (pendingIds.has(project.id)) return
   pendingIds.add(project.id)
   try {
-    const res = await request.patch(`/admin/projects/${project.id}/status`)
+    const res = await request.post(`/admin/projects/${project.id}/status`)
     project.status = res.status
     ElMessage.success(res.status === 'PUBLISHED' ? t('adminProjects.publishedSuccess') : t('adminProjects.unpublishedSuccess'))
   } catch (e) {
@@ -1025,7 +1025,7 @@ async function toggleFeatured(project) {
   if (pendingIds.has(project.id)) return
   pendingIds.add(project.id)
   try {
-    const res = await request.patch(`/admin/projects/${project.id}/featured`)
+    const res = await request.post(`/admin/projects/${project.id}/featured`)
     project.isFeatured = res.isFeatured
     ElMessage.success(res.isFeatured ? t('adminProjects.featuredSuccess') : t('adminProjects.cancelFeaturedSuccess'))
   } catch (e) {

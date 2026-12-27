@@ -4,14 +4,17 @@
     @dragleave.prevent="onDragLeave"
     @drop.prevent="onDrop"
     :class="{ 'drag-active': isDragging }"
+    :aria-busy="uploading"
   >
-    <div class="file-upload-header">
+    <div class="file-upload-header" role="button" :tabindex="uploading ? -1 : 0"
+      :aria-label="$t('fileUpload.browseHint')" :aria-disabled="uploading"
+      @click="triggerSelect" @keydown.enter.prevent="triggerSelect" @keydown.space.prevent="triggerSelect">
       <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path d="M7 10V9C7 6.23858 9.23858 4 12 4C14.7614 4 17 6.23858 17 9V10C19.2091 10 21 11.7909 21 14C21 15.4806 20.1956 16.8084 19 17.5M7 10C4.79086 10 3 11.7909 3 14C3 15.4806 3.8044 16.8084 5 17.5M7 10C7.43285 10 7.84965 10.0688 8.24006 10.1959M12 12V21M12 12L15 15M12 12L9 15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <p>{{ isDragging ? $t('fileUpload.dropHere') : (multiple ? $t('fileUpload.browseHintMulti') : $t('fileUpload.browseHint')) }}</p>
     </div>
-    <label class="file-upload-footer" @click.prevent="triggerSelect">
+    <button type="button" class="file-upload-footer" :disabled="uploading" @click="triggerSelect">
       <svg fill="currentColor" viewBox="0 0 32 32" xmlns="http://www.w3.org/2000/svg">
         <path d="M15.331 6H8.5v20h15V14.154h-8.169z"/><path d="M18.153 6h-.009v5.342H23.5v-.002z"/>
       </svg>
@@ -21,12 +24,13 @@
         <path d="M19.5 5H4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
         <path d="M10 3C10 2.44772 10.4477 2 11 2H13C13.5523 2 14 2.44772 14 3V5H10V3Z" stroke="currentColor" stroke-width="2"/>
       </svg>
-    </label>
+    </button>
     <input
       ref="fileInput"
       type="file"
       :accept="accept"
       :multiple="multiple"
+      :disabled="uploading"
       style="display: none"
       @change="onFileChange"
     />
@@ -47,7 +51,7 @@ const props = defineProps({
   multiple: { type: Boolean, default: false }
 })
 
-const emit = defineEmits(['uploaded', 'error', 'all-uploaded'])
+const emit = defineEmits(['uploaded', 'error', 'all-uploaded', 'upload-start', 'upload-end'])
 
 const { t } = useI18n()
 const fileInput = ref(null)
@@ -71,10 +75,12 @@ const displayText = computed(() => {
 })
 
 function triggerSelect() {
+  if (uploading.value) return
   fileInput.value?.click()
 }
 
 function onDragOver() {
+  if (uploading.value) return
   isDragging.value = true
 }
 
@@ -84,6 +90,7 @@ function onDragLeave() {
 
 function onDrop(e) {
   isDragging.value = false
+  if (uploading.value) return
   const files = e.dataTransfer?.files
   if (files && files.length > 0) {
     if (props.multiple) {
@@ -119,12 +126,14 @@ function validateFile(file) {
 }
 
 async function processFiles(files) {
+  if (uploading.value) return
   const validFiles = files.filter(validateFile)
   if (validFiles.length === 0) return
 
   fileNames.value = validFiles.map(f => f.name)
   uploading.value = true
   uploadProgress.value = 0
+  emit('upload-start')
 
   const results = []
   for (const file of validFiles) {
@@ -145,13 +154,15 @@ async function processFiles(files) {
 
   uploading.value = false
   emit('all-uploaded', results)
+  emit('upload-end')
 }
 
 async function processFile(file) {
-  if (!validateFile(file)) return
+  if (uploading.value || !validateFile(file)) return
 
   fileNames.value = [file.name]
   uploading.value = true
+  emit('upload-start')
   try {
     const fd = new FormData()
     fd.append(props.fieldName, file)
@@ -165,6 +176,7 @@ async function processFile(file) {
     fileNames.value = []
   } finally {
     uploading.value = false
+    emit('upload-end')
   }
 }
 </script>
@@ -203,6 +215,17 @@ async function processFile(file) {
   justify-content: center;
   flex-direction: column;
   transition: all 0.3s ease;
+  cursor: pointer;
+}
+.file-upload-header:focus-visible,
+.file-upload-footer:focus-visible {
+  outline: 2px solid royalblue;
+  outline-offset: 2px;
+}
+.file-upload-container[aria-busy="true"] .file-upload-header,
+.file-upload-footer:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 .file-upload-header svg {
   height: 80px;

@@ -1,8 +1,18 @@
 <template>
   <div class="articles-page">
-    <h1 class="page-title fade-in-up">{{ $t('articles.title') }}</h1>
+    <SectionShowcase scene="folio" :title="$t('articles.title')" :items="highlights"
+      @open="item => router.push('/articles/' + item.slug)">
+      <p v-if="totalElements">{{ $t('articles.total', { count: totalElements }) }}</p>
+    </SectionShowcase>
 
     <!-- Search and filter bar -->
+    <router-link v-if="bookmark" class="reading-mark" :to="{name:'ArticleDetail', params:{ slug:bookmark.slug }, query:{resume:'1'}}">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 2H19V22L12 17 5 22Z"/></svg>
+      <span>{{ $t('gallery.resume') }}</span>
+      <strong>{{ bookmark.title }}</strong>
+      <progress max="100" :value="bookmark.percent"/>
+      <b>{{ bookmark.percent }}% ↗</b>
+    </router-link>
     <div class="search-bar fade-in-up">
       <div class="search-inputs">
         <label class="cir-search" :class="{ 'ai-active': aiMode }">
@@ -45,6 +55,9 @@
         <button v-if="hasFilter" class="clear-btn" @click="clearSearch">{{ $t('articles.clear') }}</button>
         <DropdownMenu v-if="!aiMode" v-model="sortBy" :items="sortOptions" @change="doSearch()" />
         <div class="view-mode-toggle">
+          <button class="view-mode-btn" :class="{ active: viewMode === 'journal' }" @click="setViewMode('journal')" :title="$t('home.journal')" :aria-label="$t('home.journal')">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 13h18M7 17h9M4 12l5-5 4 4 3-2 4 4"/></svg>
+          </button>
           <button class="view-mode-btn" :class="{ active: viewMode === 'list' }" @click="setViewMode('list')" :title="$t('articles.listView')">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
@@ -111,6 +124,11 @@
       </div>
     </div>
 
+    <div v-if="viewMode === 'journal' && !loading" class="journal-grid">
+      <HomeEntry v-for="article in articles" :key="article.id" :article="article" :preset="presets.get(article.id)"
+        :title="articleTitle(article)" :summary="stripMarkdown(articleSummary(article))" />
+    </div>
+
     <!-- List view -->
     <div v-if="viewMode === 'list' && !loading" class="article-list">
       <div v-for="(article, i) in articles" :key="article.id"
@@ -149,9 +167,10 @@
     </div>
 
     <!-- Card grid view -->
-    <div v-if="viewMode !== 'list' && !loading" class="article-card-grid">
+    <div v-if="viewMode === 'card' && !loading" class="article-card-grid">
       <div v-for="(article, i) in articles" :key="article.id"
         class="grid-card fade-in-up"
+        @pointermove="article.cardStyle === 20 && trackCard($event)"
         :class="[`fade-in-up-delay-${Math.min(i + 1, 5)}`, `card-style-${article.cardStyle || 0}`]">
         <div class="card-bg" aria-hidden="true">
           <div style="--i:10;--j:2;" class="blub"></div>
@@ -214,8 +233,8 @@
         </div>
         <div class="card-ticket-barcode" aria-hidden="true"></div>
         <router-link :to="`/articles/${article.slug || article.id}`" class="grid-card-link">
-          <div v-if="article.coverImage" class="grid-card-cover">
-            <img :src="ossImg(article.coverImage)" :alt="articleTitle(article)" loading="lazy" />
+          <div class="grid-card-cover">
+            <ArticleCover :custom="article.coverImage" :preset="presets.get(article.id)" />
           </div>
           <div class="grid-card-body">
             <h3 class="grid-card-title">{{ articleTitle(article) }}</h3>
@@ -268,13 +287,17 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { bookmark } from '../composables/useReadingMark'
+import SectionShowcase from '../components/SectionShowcase.vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
 import { relativeDate } from '../utils/date'
 import { stripMarkdown } from '../utils/stripMarkdown'
-import { ossImg } from '../utils/oss'
+import HomeEntry from '../components/HomeEntry.vue'
+import ArticleCover from '../components/ArticleCover.vue'
+import { createCoverPicker } from '../utils/articleCovers'
 import ResourceError from '../components/ResourceError.vue'
 import DropdownMenu from '../components/DropdownMenu.vue'
 import DatePicker from '../components/DatePicker.vue'
@@ -287,16 +310,22 @@ function articleTitle(a) { return a && isEn.value && a.titleEn ? a.titleEn : (a?
 function articleSummary(a) { return a && isEn.value && a.summaryEn ? a.summaryEn : (a?.summary || '') }
 
 const articles = ref([])
+const chooseCovers = createCoverPicker()
+const presets = computed(() => chooseCovers(articles.value))
+const highlights = computed(() => articles.value.map(a => ({
+  id:a.id, slug:a.slug || a.id, label:articleTitle(a), date:a.createdAt?.slice(0,10),
+  detail:stripMarkdown(articleSummary(a) || '').slice(0,80), src:a.coverImage, art:presets.value.get(a.id)
+})))
 const categories = ref([])
 const tags = ref([])
 const page = ref(0)
-const viewMode = ref(localStorage.getItem('articles_view_mode') || 'card')
-const pageSize = ref(Number(localStorage.getItem('articles_page_size')) || (viewMode.value === 'card' ? 8 : 10))
+const viewMode = ref(localStorage.getItem('articles_view_mode') || 'journal')
+const pageSize = ref(Number(localStorage.getItem('articles_page_size')) || (viewMode.value !== 'list' ? 8 : 10))
 const totalPages = ref(0)
 const totalElements = ref(0)
 const cardPageSizeOptions = [8, 12, 16, 20]
 const listPageSizeOptions = [5, 10, 20, 50]
-const pageSizeOptions = computed(() => viewMode.value === 'card' ? cardPageSizeOptions : listPageSizeOptions)
+const pageSizeOptions = computed(() => viewMode.value !== 'list' ? cardPageSizeOptions : listPageSizeOptions)
 const keyword = ref('')
 const categoryId = ref('')
 const tagId = ref('')
@@ -360,7 +389,7 @@ function setPageSize(size) {
 function setViewMode(mode) {
   viewMode.value = mode
   localStorage.setItem('articles_view_mode', mode)
-  const validSizes = mode === 'card' ? cardPageSizeOptions : listPageSizeOptions
+  const validSizes = mode !== 'list' ? cardPageSizeOptions : listPageSizeOptions
   if (!validSizes.includes(pageSize.value)) {
     pageSize.value = validSizes[0]
     localStorage.setItem('articles_page_size', validSizes[0])
@@ -498,36 +527,32 @@ onMounted(async () => {
   tags.value = tagList.status === 'fulfilled' ? tagList.value || [] : []
   await loadArticles()
   loading.value = false
-  // Mouse tracking for style-20 cyber3D cards
-  document.addEventListener('mousemove', handleCyberMouseMove)
 })
 
-let cyberRaf = null
-let cyberCards = null
-watch(articles, () => { cyberCards = null })
-function handleCyberMouseMove(e) {
-  if (cyberRaf) return
-  cyberRaf = requestAnimationFrame(() => {
-    if (!cyberCards) cyberCards = document.querySelectorAll('.card-style-20')
-    cyberCards.forEach(card => {
-      const rect = card.getBoundingClientRect()
-      const x = ((e.clientX - rect.left) / rect.width * 100).toFixed(1)
-      const y = ((e.clientY - rect.top) / rect.height * 100).toFixed(1)
-      card.style.setProperty('--mx', x + '%')
-      card.style.setProperty('--my', y + '%')
-    })
-    cyberRaf = null
-  })
+// Only the hovered holographic card needs a highlight, never the cached page.
+function trackCard(event) {
+  if (event.pointerType !== 'mouse' || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const card = event.currentTarget
+  const rect = card.getBoundingClientRect()
+  card.style.setProperty('--mx', ((event.clientX - rect.left) / rect.width * 100) + '%')
+  card.style.setProperty('--my', ((event.clientY - rect.top) / rect.height * 100) + '%')
 }
 
-onBeforeUnmount(() => {
-  clearTimeout(debounceTimer)
-  if (cyberRaf) cancelAnimationFrame(cyberRaf)
-  document.removeEventListener('mousemove', handleCyberMouseMove)
-})
+onBeforeUnmount(() => clearTimeout(debounceTimer))
 </script>
 
 <style scoped>
+.journal-grid {
+  display:grid; gap:20px; grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));
+}
+.journal-grid :deep(.entry) { backdrop-filter:none; max-width:100% }
+.grid-card-cover .article-cover { width:100%; height:100% }
+@media(prefers-reduced-motion:no-preference) {
+  .journal-grid > * { animation:open-note .32s ease-out backwards }
+  .journal-grid > :nth-child(3n+2) { animation-delay:.05s }
+  .journal-grid > :nth-child(3n) { animation-delay:.1s }
+  @keyframes open-note { from { opacity:0; transform:translateY(8px) } }
+}
 .page-title {
   font-size: 1.5rem;
   font-weight: 700;
@@ -2841,9 +2866,11 @@ onBeforeUnmount(() => {
     grid-template-columns: 1fr 1fr;
     gap: 0.6rem;
   }
-  .view-mode-toggle {
-    display: none;
-  }
+  .search-inputs .cir-search { flex:1 0 calc(100% - 54px) }
+  .search-inputs { gap:6px; align-items:center }
+  .search-inputs .search-btn { padding-inline:9px }
+  .search-inputs .view-mode-btn { width:31px; height:34px }
+  .view-mode-toggle { margin-left:auto }
   .page-size-select {
     display: none;
   }

@@ -197,9 +197,7 @@ import { useAuthStore } from '../stores/auth'
 import { aiChatStream, smartSearch } from '../utils/ai'
 import { stripMarkdown } from '../utils/stripMarkdown'
 import { checkContent } from '../utils/contentFilter'
-import { MdPreview } from 'md-editor-v3'
-import 'md-editor-v3/lib/preview.css'
-import '../utils/mdEditorConfig'
+import MdPreview from './LazyPreview'
 
 const authStore = useAuthStore()
 const router = useRouter()

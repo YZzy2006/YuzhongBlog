@@ -1,0 +1,83 @@
+.treasury { margin:auto; width:min(970px,94vw); max-width:none; max-height:93dvh; background:#081e30; color:#eaf6fa; border:1px solid #f7dba36b; border-radius:25px; padding:0; box-shadow:0 32px 100px #0008; overscroll-behavior:contain }
+.treasury::backdrop { background:#031220bd; backdrop-filter:blur(11px) }
+section { background:radial-gradient(ellipse at 12% 55%,#18707c47,transparent 50%),linear-gradient(120deg,#0d3349,#091e33); padding:25px }
+header,.ledger,.filters,.query,.chain { display:flex; align-items:center; gap:12px }
+header { padding:0 3px 20px; border-bottom:1px solid #ffe3ab33 }
+h2,h3 { font-size:25px; line-height:1.32; margin:0 }
+p { margin:5px 0; font-size:14px; line-height:1.65; color:#c1d9e3 }
+.meter { background:#031628; height:6px; flex:1; margin:0 4%; border-radius:9px; overflow:hidden }
+.meter span { display:block; height:100%; background:linear-gradient(90deg,#42c6bd,#ffe3a7); transform-origin:left }
+button,select,input { background:#e1f9ff0d; border:1px solid #d1f1fc30; color:inherit; cursor:pointer; font:inherit; padding:7px 12px; border-radius:16px }
+button:hover,button[aria-pressed=true] { border-color:#ffe3aa99; background:#afd9ef18 }
+button:focus-visible,input:focus-visible,select:focus-visible { outline:2px solid #ffe0a6; outline-offset:-2px }
+.dismiss { width:36px; height:36px; padding:0; font-size:24px; border-radius:50% }
+.ledger { gap:25px; margin-top:20px; align-items:stretch }
+aside { position:relative; overflow:hidden; border-radius:18px; width:33%; flex:none; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px; padding:18px; text-align:center; background:linear-gradient(#0c30404a,#071526ee),url(../../assets/realm/port.webp) 65% 100%/cover; border:1px solid #ffe6b440 }
+.aura { width:min(76%,185px); aspect-ratio:1; position:relative; display:grid; place-items:center; transition:transform .24s }
+.aura::before,.aura::after { content:''; position:absolute; inset:-3%; border:1px dashed #fcd99a77; border-radius:50%; box-shadow:0 0 40px #ffd87721 }
+.aura::after { inset:1%; border-style:solid; border-color:#eab5584f }
+.aura i { position:absolute; top:50%; left:50%; width:3px; height:3px; background:#ffe2ad; transform:rotate(var(--a)) translateY(96px); box-shadow:0 0 6px #fff0a0 }
+.details { z-index:1; max-width:100% }
+small { color:#ffe0a6; letter-spacing:.08em }
+h3 { margin:5px 0; font-size:23px }
+.chain { flex-wrap:wrap; justify-content:center; gap:4px; margin:10px auto }
+.chain button { width:22px; height:22px; padding:0; font-size:12px }
+.chain .filled { background:#ffe0a6; color:#0b2940 }
+.chain .current { outline:2px solid #7dded6; outline-offset:1px }
+.track { background:#ffe0a6; color:#082944; font-weight:bold; margin-top:10px; padding:8px 20px; border-radius:24px }
+.track:hover { background:white }
+.list { flex:1; min-width:0 }
+.query input { flex:1; min-width:0; cursor:text; border-radius:10px; padding:10px 14px }
+.query input::placeholder { color:#b0c5ce }
+.filters { margin:12px 0 }
+.filters select { color-scheme:dark; background:#103046; flex:1; min-width:0; font-size:14px }
+.help { border-radius:13px; margin-top:10px; padding:8px; background:#ffffff0c }
+.help button { color:#ffe0a6; padding:4px 9px; margin:2px; font-size:13px }
+.grid { display:grid; align-content:start; grid-template-columns:repeat(auto-fill,minmax(105px,1fr)); height:min(47dvh,422px); overflow:auto; scrollbar-color:#527988 transparent; scrollbar-width:thin; gap:7px; padding:2px; overscroll-behavior:contain }
+.grid button { position:relative; padding:7px 0 12px; font-size:13px; border-color:transparent; background-color:#e7fbff06; display:grid; justify-items:center; align-content:start; gap:4px }
+.grid button:hover,.grid button[aria-pressed=true] { border-color:#ffe3ae91; background:#ffe3ae11 }
+.grid button[aria-pressed=true] { color:#ffe0ac; box-shadow:inset 0 0 20px #ffcf6b22 }
+.grid b { color:#ffde98; position:absolute; right:8px; top:7px }
+.grid .medallion { width:72px; transition:transform .3s }
+.grid button:hover .medallion { transform:scale(1.11) rotate(-5deg) }
+.unlocked,.tracking { position:fixed; z-index:70; bottom:25px; left:19%; transform:translateX(-50%); width:max-content; max-width:90vw; color:#ffe1a4; background:linear-gradient(118deg,#114257fa,#0e273dfc); display:flex; align-items:center; gap:12px; border:1px solid #ffe2a394; padding:10px 25px 10px 14px; font-size:13px; box-shadow:0 10px 34px #0517276b; text-align:left; overflow:hidden }
+.unlocked strong { display:block; font-size:17px; color:#fff; margin-top:4px }
+.unlocked .medallion { width:56px }
+.details small { display:block }
+.tracking { padding:8px 14px; bottom:6px; max-width:36vw; text-overflow:ellipsis; white-space:nowrap; display:block }
+@media(prefers-reduced-motion:no-preference) {
+ .treasury[open] { animation:appear .36s both }
+ .treasury[open] .meter span { animation:gain .85s both }
+ .treasury[open] .grid button { animation:appear .32s var(--delay) both }
+ .aura::before { animation:orbit 28s linear infinite }
+ .aura i { animation:ember 4s var(--d) infinite }
+ .aura .medallion,.unlocked .medallion { animation:mint .7s cubic-bezier(.18,.91,.34,1.16) }
+ .reveal-enter-active,.reveal-leave-active { transition:opacity .36s,translate .36s }
+ .reveal-enter-from,.reveal-leave-to { opacity:0; translate:0 24px }
+ .unlocked::after { content:''; position:absolute; inset:0; background:linear-gradient(110deg,transparent 35%,#fff7,transparent 65%); animation:shine 1.2s .18s both }
+ @keyframes appear{from{opacity:0;transform:translateY(12px) scale(.97)}}
+ @keyframes gain{from{transform:scaleX(0)}}
+ @keyframes mint{from{transform:perspective(500px) rotateY(-110deg) scale(.6);opacity:.05}}
+ @keyframes orbit{to{transform:rotate(360deg)}}
+ @keyframes ember{from{opacity:0;transform:rotate(var(--a)) translateY(72px)}50%{opacity:.8}to{opacity:0;transform:rotate(var(--a)) translateY(155px)}}
+ @keyframes shine{from{transform:translateX(-110%)}to{transform:translateX(110%)}}
+}
+@media(max-width:760px){
+ section { padding:14px }
+ header { padding:0 0 9px }
+ header p { font-size:12px; margin:0 }
+ h2,h3 { font-size:19px }
+ .unlocked,.tracking { left:50%; max-width:88vw }
+ .ledger { display:block; margin-top:10px }
+ aside { width:100%; flex-direction:row; text-align:left; gap:14px; padding:12px; margin-bottom:10px; justify-content:flex-start }
+ .aura { width:24%; flex:none }
+ .details { flex:1 }
+ .details p,.details small { font-size:12px; margin:2px 0 }
+ .chain { justify-content:flex-start; margin:5px auto }
+ .track { font-size:12px; padding:4px 12px; margin-top:4px }
+ .grid { height:35dvh; grid-template-columns:repeat(auto-fill,minmax(80px,1fr)) }
+ .grid .medallion { width:55px }
+ .grid button { font-size:12px }
+ .filters,.query { gap:5px; margin:7px 0 }
+ .filters select,.query input { font-size:12px; padding:8px 5px }
+}

@@ -154,7 +154,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import request from '../utils/request'
 import { aiChatStream } from '../utils/ai'
@@ -368,6 +369,13 @@ function relativeDate(dateStr) {
   if (days < 30) return t('announcements.daysAgo', { n: days })
   return d.toLocaleDateString(locale.value === 'en-US' ? 'en-US' : 'zh-CN')
 }
+
+const route = useRoute()
+watch([() => route.query.notice, allNotices], ([id, list]) => {
+  if (route.name === 'Announcements' && id && Array.isArray(list)) {
+    detailNotice.value = list.find(n => String(n.id) === id) || null
+  }
+}, { immediate: true })
 
 function showDetail(n) {
   detailNotice.value = n

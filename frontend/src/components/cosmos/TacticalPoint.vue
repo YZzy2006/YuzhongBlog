@@ -1,7 +1,7 @@
 <template>
   <div
     class="tactical-point"
-    :style="{ left: x + 'px', top: y + 'px' }"
+    :style="{ translate: x + 'px ' + y + 'px' }"
     @click.stop="$emit('select')"
   >
     <div class="tp-ring" :style="{ borderColor: color }"></div>
@@ -38,6 +38,8 @@ const diamondStyle = computed(() => ({
 <style scoped>
 .tactical-point {
   position: absolute;
+  left: 0;
+  top: 0;
   transform: translate(-50%, -50%);
   pointer-events: auto;
   cursor: pointer;
