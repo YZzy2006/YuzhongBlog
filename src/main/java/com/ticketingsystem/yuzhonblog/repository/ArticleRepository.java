@@ -28,6 +28,8 @@ public interface ArticleRepository extends JpaRepository<Article, Long>, Article
     @Query("SELECT DISTINCT a FROM Article a LEFT JOIN FETCH a.category WHERE a.status = :status ORDER BY a.isTop DESC, a.createdAt DESC")
     Page<Article> findByStatusOrderByIsTopDescCreatedAtDesc(@Param("status") Integer status, Pageable pageable);
 
+    Page<Article> findByStatusOrderByCreatedAtDesc(@Param("status") Integer status, Pageable pageable);
+
     @Query("SELECT DISTINCT a FROM Article a LEFT JOIN FETCH a.category WHERE a.status = :status AND a.category.id = :categoryId ORDER BY a.isTop DESC, a.createdAt DESC")
     Page<Article> findByStatusAndCategoryIdOrderByIsTopDescCreatedAtDesc(@Param("status") Integer status, @Param("categoryId") Long categoryId, Pageable pageable);
 

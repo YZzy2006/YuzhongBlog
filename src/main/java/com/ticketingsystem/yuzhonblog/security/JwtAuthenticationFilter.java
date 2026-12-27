@@ -127,7 +127,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     }
 
     private void writeError(HttpServletResponse response, int status, int code, String message) throws IOException {
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setContentType("application/json;charset=UTF-8");
         response.setStatus(status);
         response.getWriter().write(objectMapper.writeValueAsString(
                 ApiResponse.error(code, message)));

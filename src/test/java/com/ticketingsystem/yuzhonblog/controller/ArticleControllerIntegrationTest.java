@@ -136,10 +136,25 @@ class ArticleControllerIntegrationTest {
     }
 
     @Test
-    void detail_Returns404_WhenSlugNotFound() throws Exception {
+    void detail_ArticleWithoutSlug_ReturnsArticleById() throws Exception {
+        Article article = new Article();
+        article.setTitle("Article without slug");
+        article.setStatus(1);
+        article = articleRepository.saveAndFlush(article);
+
+        mockMvc.perform(get("/api/articles/" + article.getId())
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value(200))
+                .andExpect(jsonPath("$.data.id").value(article.getId()))
+                .andExpect(jsonPath("$.data.title").value("Article without slug"));
+    }
+
+    @Test
+    void detail_NonExistentSlug_ReturnsArticleNotFoundError() throws Exception {
         mockMvc.perform(get("/api/articles/non-existent-slug")
                         .accept(MediaType.APPLICATION_JSON))
-                .andExpect(status().isOk()) // ApiResponse wraps the error with code in body
+                .andExpect(status().isBadRequest()) // Existing BusinessException HTTP mapping
                 .andExpect(jsonPath("$.code").value(2001))
                 .andExpect(jsonPath("$.message").value("文章不存在"));
     }

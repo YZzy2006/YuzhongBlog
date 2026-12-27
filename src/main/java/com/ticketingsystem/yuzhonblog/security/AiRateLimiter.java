@@ -53,7 +53,7 @@ public class AiRateLimiter extends OncePerRequestFilter {
 
         if (info.count.incrementAndGet() > MAX_REQUESTS) {
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+            response.setContentType("application/json;charset=UTF-8");
             response.getWriter().write(objectMapper.writeValueAsString(
                     ApiResponse.error(ErrorCode.AI_RATE_LIMITED)));
             return;

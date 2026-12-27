@@ -62,7 +62,7 @@ public class SecurityConfig {
     @Order(2)
     public SecurityFilterChain superAdminFilterChain(HttpSecurity http) throws Exception {
         http
-            .securityMatcher("/admin/ai/**", "/admin/settings/**", "/admin/permissions/**", "/admin/weather/**", "/admin/backups/**")
+            .securityMatcher("/admin/ai/**", "/admin/settings/**", "/admin/permissions/**", "/admin/weather/**", "/admin/backups/**", "/admin/traffic/**", "/admin/game-library", "/admin/game-library/**")
             .csrf(AbstractHttpConfigurer::disable)
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth.anyRequest().hasRole("SUPER_ADMIN"))

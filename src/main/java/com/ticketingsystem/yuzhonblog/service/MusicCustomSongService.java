@@ -120,13 +120,20 @@ public class MusicCustomSongService {
         return updated;
     }
 
+    // The external player opens P1. The top-level duration can sum every part.
+    static int playbackDuration(JsonNode data) {
+        int firstPart = data.path("pages").path(0).path("duration").asInt(0);
+        if (firstPart > 0) return firstPart;
+        return Math.max(0, data.path("duration").asInt(0));
+    }
+
     public int fetchDuration(String bvid) {
         try {
             String url = "https://api.bilibili.com/x/web-interface/view?bvid=" + bvid;
             ResponseEntity<String> resp = REST_TEMPLATE.exchange(url, HttpMethod.GET, new HttpEntity<>(BILI_HEADERS), String.class);
             JsonNode json = MAPPER.readTree(resp.getBody());
             if (json.path("code").asInt(-1) == 0) {
-                return json.path("data").path("duration").asInt(0);
+                return playbackDuration(json.path("data"));
             }
         } catch (Exception e) {
             log.warn("获取B站视频时长失败: bvid={}", bvid);
@@ -235,7 +242,7 @@ public class MusicCustomSongService {
             String cover = data.path("pic").asText("");
             if (cover.startsWith("http://")) cover = cover.replaceFirst("http://", "https://");
             String author = data.path("owner").path("name").asText("未知UP主");
-            String duration = String.valueOf(data.path("duration").asInt(0));
+            String duration = String.valueOf(playbackDuration(data));
 
             return Map.of("title", title, "cover", cover, "author", author, "duration", duration);
         } catch (BusinessException e) {

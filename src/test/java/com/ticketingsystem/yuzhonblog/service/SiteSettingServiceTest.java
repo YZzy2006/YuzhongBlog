@@ -4,9 +4,13 @@ import com.ticketingsystem.yuzhonblog.dto.site.SiteInfoResponse;
 import com.ticketingsystem.yuzhonblog.dto.site.SiteSettingRequest;
 import com.ticketingsystem.yuzhonblog.entity.SiteSetting;
 import com.ticketingsystem.yuzhonblog.repository.SiteSettingRepository;
+import com.ticketingsystem.yuzhonblog.security.CurrentUserProvider;
+import com.ticketingsystem.yuzhonblog.entity.AdminUser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
@@ -28,8 +32,24 @@ class SiteSettingServiceTest {
     @Mock
     private SensitiveWordFilter sensitiveWordFilter;
 
+    @Mock
+    private CurrentUserProvider currentUserProvider;
+
     @InjectMocks
     private SiteSettingService siteSettingService;
+
+    @Captor
+    private ArgumentCaptor<Iterable<SiteSetting>> savedSettings;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUpCurrentUser() {
+        AdminUser user = new AdminUser();
+        user.setId(1L);
+        user.setUsername("admin");
+        user.setRole("super_admin");
+        // Read-only cases do not query the authenticated user.
+        lenient().when(currentUserProvider.getCurrentUser()).thenReturn(user);
+    }
 
     // --- getSiteInfo ---
 
@@ -123,15 +143,15 @@ class SiteSettingServiceTest {
 
         when(siteSettingRepository.findBySettingKey("site_name")).thenReturn(Optional.empty());
         when(siteSettingRepository.findBySettingKey("site_description")).thenReturn(Optional.empty());
-        when(siteSettingRepository.save(any(SiteSetting.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // when
         siteSettingService.updateSettings(request);
 
         // then
-        verify(siteSettingRepository, times(2)).save(any(SiteSetting.class));
-        verify(siteSettingRepository).save(argThat(s -> s.getSettingKey().equals("site_name") && s.getSettingValue().equals("New Blog")));
-        verify(siteSettingRepository).save(argThat(s -> s.getSettingKey().equals("site_description") && s.getSettingValue().equals("New desc")));
+        verify(siteSettingRepository).saveAll(savedSettings.capture());
+        assertThat(savedSettings.getValue())
+                .extracting(SiteSetting::getSettingKey, SiteSetting::getSettingValue)
+                .containsExactlyInAnyOrder(tuple("site_name", "New Blog"), tuple("site_description", "New desc"));
     }
 
     @Test
@@ -144,13 +164,15 @@ class SiteSettingServiceTest {
         request.setSettings(settings);
 
         when(siteSettingRepository.findBySettingKey("site_name")).thenReturn(Optional.of(existing));
-        when(siteSettingRepository.save(any(SiteSetting.class))).thenAnswer(inv -> inv.getArgument(0));
 
         // when
         siteSettingService.updateSettings(request);
 
         // then
-        verify(siteSettingRepository).save(argThat(s -> s.getSettingKey().equals("site_name") && s.getSettingValue().equals("Updated Blog")));
+        verify(siteSettingRepository).saveAll(savedSettings.capture());
+        assertThat(savedSettings.getValue()).containsExactly(existing);
+        assertThat(existing.getId()).isEqualTo(1L);
+        assertThat(existing.getSettingValue()).isEqualTo("Updated Blog");
     }
 
     @Test
@@ -163,8 +185,7 @@ class SiteSettingServiceTest {
         siteSettingService.updateSettings(request);
 
         // then
-        verify(siteSettingRepository, never()).findBySettingKey(anyString());
-        verify(siteSettingRepository, never()).save(any());
+        verifyNoInteractions(siteSettingRepository, currentUserProvider);
     }
 
     // --- helpers ---

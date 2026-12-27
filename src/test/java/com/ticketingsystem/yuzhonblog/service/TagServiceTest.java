@@ -7,6 +7,8 @@ import com.ticketingsystem.yuzhonblog.entity.Tag;
 import com.ticketingsystem.yuzhonblog.repository.ArticleTagRepository;
 import com.ticketingsystem.yuzhonblog.repository.TagRepository;
 import org.junit.jupiter.api.BeforeEach;
+import com.ticketingsystem.yuzhonblog.security.CurrentUserProvider;
+import com.ticketingsystem.yuzhonblog.entity.AdminUser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -33,12 +35,25 @@ class TagServiceTest {
     @Mock
     private SensitiveWordFilter sensitiveWordFilter;
 
+    @Mock
+    private CurrentUserProvider currentUserProvider;
+
     @InjectMocks
     private TagService tagService;
 
     @BeforeEach
     void setUp() {
         lenient().when(articleTagRepository.countPublishedByTagId(anyLong())).thenReturn(0L);
+    }
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUpCurrentUser() {
+        AdminUser user = new AdminUser();
+        user.setId(1L);
+        user.setUsername("admin");
+        user.setRole("super_admin");
+        // Read-only cases do not query the authenticated user.
+        lenient().when(currentUserProvider.getCurrentUser()).thenReturn(user);
     }
 
     // --- list ---

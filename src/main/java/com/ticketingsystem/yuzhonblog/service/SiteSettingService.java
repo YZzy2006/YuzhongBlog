@@ -8,8 +8,6 @@ import com.ticketingsystem.yuzhonblog.entity.SiteSetting;
 import com.ticketingsystem.yuzhonblog.repository.SiteSettingRepository;
 import com.ticketingsystem.yuzhonblog.security.CurrentUserProvider;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,7 +25,6 @@ public class SiteSettingService {
     private final CurrentUserProvider currentUserProvider;
 
     @Transactional(readOnly = true)
-    @Cacheable("siteInfo")
     public SiteInfoResponse getSiteInfo() {
         List<SiteSetting> all = siteSettingRepository.findAll();
         Map<String, String> map = new HashMap<>();
@@ -53,7 +50,6 @@ public class SiteSettingService {
     }
 
     @Transactional(readOnly = true)
-    @Cacheable("siteSettings")
     public Map<String, String> getAllSettings() {
         List<SiteSetting> all = siteSettingRepository.findAll();
         Map<String, String> map = new HashMap<>();
@@ -64,7 +60,6 @@ public class SiteSettingService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"siteInfo", "siteSettings"}, allEntries = true)
     public void setSetting(String key, String value) {
         SiteSetting setting = siteSettingRepository.findBySettingKey(key)
                 .orElseGet(() -> {
@@ -77,7 +72,6 @@ public class SiteSettingService {
     }
 
     @Transactional
-    @CacheEvict(cacheNames = {"siteInfo", "siteSettings"}, allEntries = true)
     public void updateSettings(SiteSettingRequest request) {
         if (request.getSettings() == null) return;
         checkSensitiveContent(request.getSettings());

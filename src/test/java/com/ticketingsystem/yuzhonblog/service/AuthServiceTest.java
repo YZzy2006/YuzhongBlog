@@ -126,7 +126,7 @@ class AuthServiceTest {
         when(jwtUtil.validateTokenType("valid-refresh-token", "refresh")).thenReturn(true);
         when(jwtUtil.getUsernameFromToken("valid-refresh-token")).thenReturn("admin");
         when(adminUserRepository.findByUsername("admin")).thenReturn(Optional.of(user));
-        when(sessionStore.validateRefreshToken(1L, "valid-refresh-token")).thenReturn(true);
+        when(sessionStore.consumeRefreshToken(1L, "valid-refresh-token")).thenReturn(true);
         when(permissionService.getEffectivePermissions(1L, "super_admin")).thenReturn(List.of("all"));
         when(jwtUtil.generateAccessToken("admin", "super_admin", 1L, List.of("all"))).thenReturn("new-access-token");
         when(jwtUtil.generateRefreshToken("admin")).thenReturn("new-refresh-token");
@@ -138,6 +138,8 @@ class AuthServiceTest {
         assertThat(response.getAccessToken()).isEqualTo("new-access-token");
         assertThat(response.getRefreshToken()).isEqualTo("new-refresh-token");
         assertThat(response.getUsername()).isEqualTo("admin");
+        verify(sessionStore).consumeRefreshToken(1L, "valid-refresh-token");
+        verify(sessionStore).storeToken(1L, "new-access-token", "new-refresh-token", "test-agent", "super_admin");
     }
 
     @Test
@@ -185,6 +187,22 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.refreshToken(request, httpRequest))
                 .isInstanceOf(BusinessException.class)
                 .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(1003));
+    }
+
+    @Test
+    void refreshToken_AlreadyConsumed_RejectsWithoutIssuingTokens() {
+        RefreshRequest request = new RefreshRequest();
+        request.setRefreshToken("used-refresh-token");
+        when(jwtUtil.validateTokenType("used-refresh-token", "refresh")).thenReturn(true);
+        when(jwtUtil.getUsernameFromToken("used-refresh-token")).thenReturn("admin");
+        when(adminUserRepository.findByUsername("admin")).thenReturn(Optional.of(buildAdminUser(1L, "admin", "hash")));
+        when(sessionStore.consumeRefreshToken(1L, "used-refresh-token")).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.refreshToken(request, mock(HttpServletRequest.class)))
+                .isInstanceOf(BusinessException.class)
+                .satisfies(ex -> assertThat(((BusinessException) ex).getCode()).isEqualTo(1003));
+        verify(jwtUtil, never()).generateAccessToken(anyString(), anyString(), anyLong(), anyList());
+        verify(jwtUtil, never()).generateRefreshToken(anyString());
     }
 
     // --- helpers ---

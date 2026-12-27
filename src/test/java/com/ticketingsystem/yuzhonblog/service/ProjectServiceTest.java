@@ -5,6 +5,8 @@ import com.ticketingsystem.yuzhonblog.dto.project.ProjectRequest;
 import com.ticketingsystem.yuzhonblog.dto.project.ProjectResponse;
 import com.ticketingsystem.yuzhonblog.entity.Project;
 import com.ticketingsystem.yuzhonblog.repository.ProjectRepository;
+import com.ticketingsystem.yuzhonblog.security.CurrentUserProvider;
+import com.ticketingsystem.yuzhonblog.entity.AdminUser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -29,8 +31,21 @@ class ProjectServiceTest {
     @Mock
     private ContentReviewHelper contentReviewHelper;
 
+    @Mock
+    private CurrentUserProvider currentUserProvider;
+
     @InjectMocks
     private ProjectService projectService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUpCurrentUser() {
+        AdminUser user = new AdminUser();
+        user.setId(1L);
+        user.setUsername("admin");
+        user.setRole("super_admin");
+        // Read-only cases do not query the authenticated user.
+        lenient().when(currentUserProvider.getCurrentUser()).thenReturn(user);
+    }
 
     // --- list ---
 
@@ -39,7 +54,9 @@ class ProjectServiceTest {
         // given
         Project p1 = buildProject(1L, "Blog", "A blog", "Spring Boot", "cover1.png", "https://github.com/blog", "https://demo.blog", 10);
         Project p2 = buildProject(2L, "API", "An API", "Java", "cover2.png", "https://github.com/api", "https://demo.api", 5);
-        when(projectRepository.findAllByOrderBySortOrderDescCreatedAtDesc()).thenReturn(List.of(p1, p2));
+        p1.setStatus("PUBLISHED");
+        p2.setStatus("PUBLISHED");
+        when(projectRepository.findByStatusOrderBySortOrderDescCreatedAtDesc("PUBLISHED")).thenReturn(List.of(p1, p2));
 
         // when
         List<ProjectResponse> result = projectService.list();
@@ -49,13 +66,13 @@ class ProjectServiceTest {
         assertThat(result.get(0).getName()).isEqualTo("Blog");
         assertThat(result.get(0).getTechStack()).isEqualTo("Spring Boot");
         assertThat(result.get(1).getName()).isEqualTo("API");
-        verify(projectRepository).findAllByOrderBySortOrderDescCreatedAtDesc();
+        verify(projectRepository).findByStatusOrderBySortOrderDescCreatedAtDesc("PUBLISHED");
     }
 
     @Test
     void list_NoProjects_ReturnsEmptyList() {
         // given
-        when(projectRepository.findAllByOrderBySortOrderDescCreatedAtDesc()).thenReturn(Collections.emptyList());
+        when(projectRepository.findByStatusOrderBySortOrderDescCreatedAtDesc("PUBLISHED")).thenReturn(Collections.emptyList());
 
         // when
         List<ProjectResponse> result = projectService.list();

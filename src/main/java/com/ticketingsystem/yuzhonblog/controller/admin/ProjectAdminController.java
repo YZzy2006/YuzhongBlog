@@ -50,13 +50,13 @@ public class ProjectAdminController {
         return ApiResponse.success(projectService.update(id, request));
     }
 
-    @PatchMapping("/{id}/status")
+    @RequestMapping(value = "/{id}/status", method = {RequestMethod.PATCH, RequestMethod.POST})
     @RequirePermission("project:manage")
     public ApiResponse<ProjectResponse> toggleStatus(@PathVariable Long id) {
         return ApiResponse.success(projectService.toggleStatus(id));
     }
 
-    @PatchMapping("/{id}/featured")
+    @RequestMapping(value = "/{id}/featured", method = {RequestMethod.PATCH, RequestMethod.POST})
     @RequirePermission("project:manage")
     public ApiResponse<ProjectResponse> toggleFeatured(@PathVariable Long id) {
         return ApiResponse.success(projectService.toggleFeatured(id));

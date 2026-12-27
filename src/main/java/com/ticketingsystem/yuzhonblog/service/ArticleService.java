@@ -14,6 +14,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import org.springframework.dao.DataIntegrityViolationException;
 
@@ -38,6 +40,7 @@ public class ArticleService {
     private final ContentReviewHelper contentReviewHelper;
     private final CurrentUserProvider currentUserProvider;
     private final ArticleTranslationService articleTranslationService;
+    private final MailSendService mailSendService;
 
     // === Public ===
 
@@ -335,9 +338,10 @@ public class ArticleService {
     public void updateStatus(Long id, Integer status) {
         Article article = articleRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ARTICLE_NOT_FOUND));
+        int originalStatus = article.getStatus() == null ? -1 : article.getStatus();
 
         // Intercept publish action
-        if (status == 1 && article.getStatus() != 1) {
+        if (status == 1 && originalStatus != 1) {
             AdminUser currentUser = currentUserProvider.getCurrentUser();
             // 普通管理员发布文章需要超级管理员审核 → 设为待审核状态(3)
             if ("admin".equals(currentUser.getRole())) {
@@ -356,9 +360,10 @@ public class ArticleService {
         article.setStatus(status);
         articleRepository.save(article);
 
-        // Auto-translate on publish
-        if (status == 1) {
+        // Auto-translate on publish（仅从未发布态首次发布时触发，避免重复通知订阅者）
+        if (status == 1 && originalStatus != 1) {
             articleTranslationService.translateArticle(id);
+            runAfterCommit(() -> mailSendService.notifyNewArticle(article));
         }
     }
 
@@ -366,13 +371,29 @@ public class ArticleService {
     public void updateStatusDirect(Long id, Integer status) {
         Article article = articleRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ARTICLE_NOT_FOUND));
+        int originalStatus = article.getStatus() == null ? -1 : article.getStatus();
         article.setStatus(status);
         articleRepository.save(article);
 
-        // Auto-translate on publish
-        if (status == 1) {
+        // Auto-translate on publish（仅从未发布态首次发布时触发）
+        if (status == 1 && originalStatus != 1) {
             articleTranslationService.translateArticle(id);
+            runAfterCommit(() -> mailSendService.notifyNewArticle(article));
         }
+    }
+
+    private void runAfterCommit(Runnable action) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            action.run();
+            return;
+        }
+        // 邮件和 OSS 操作无法随数据库回滚，提交成功后再执行。
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                action.run();
+            }
+        });
     }
 
     @Transactional
@@ -396,20 +417,26 @@ public class ArticleService {
         Article article = articleRepository.findById(id)
                 .orElseThrow(() -> new BusinessException(ErrorCode.ARTICLE_NOT_FOUND));
 
-        // Clean up OSS files
-        if (article.getCoverImage() != null && !article.getCoverImage().isBlank()) {
-            try { ossService.deleteFile(article.getCoverImage()); } catch (Exception e) { log.warn("Failed to delete OSS file: {}", article.getCoverImage(), e); }
-        }
-
+        String coverImage = article.getCoverImage();
         articleTagRepository.deleteByArticleId(id);
+        articleLikeRepository.deleteByArticleId(id);
         contentReviewHelper.deleteReviewsForContent("ARTICLE", id);
         articleRepository.deleteById(id);
+
+        if (coverImage != null && !coverImage.isBlank()) {
+            runAfterCommit(() -> {
+                try {
+                    ossService.deleteFile(coverImage);
+                } catch (Exception e) {
+                    log.warn("Failed to delete OSS file: {}", coverImage, e);
+                }
+            });
+        }
     }
 
     @Transactional
     public Map<String, Object> like(String slug, String ipAddress) {
-        Long articleId = articleRepository.findIdBySlug(slug)
-                .orElseThrow(() -> new BusinessException(ErrorCode.ARTICLE_NOT_FOUND));
+        Long articleId = resolveArticleId(slug);
 
         boolean nowLiked;
         Optional<ArticleLike> existing = articleLikeRepository.findByArticleIdAndIpAddress(articleId, ipAddress);
@@ -438,9 +465,23 @@ public class ArticleService {
 
     @Transactional(readOnly = true)
     public boolean isLikedByIp(String slug, String ipAddress) {
-        Article article = articleRepository.findBySlug(slug)
-                .orElseThrow(() -> new BusinessException(ErrorCode.ARTICLE_NOT_FOUND));
-        return articleLikeRepository.existsByArticleIdAndIpAddress(article.getId(), ipAddress);
+        Long articleId = resolveArticleId(slug);
+        return articleLikeRepository.existsByArticleIdAndIpAddress(articleId, ipAddress);
+    }
+
+    /**
+     * Slug 优先，数字 id 兜底（与 getDetailBySlug 一致）：详情链接可能因文章无 slug 而退化为 /articles/{id}。
+     */
+    private Long resolveArticleId(String slug) {
+        return articleRepository.findIdBySlug(slug).orElseGet(() -> {
+            try {
+                return articleRepository.findById(Long.parseLong(slug))
+                        .map(Article::getId)
+                        .orElseThrow(() -> new BusinessException(ErrorCode.ARTICLE_NOT_FOUND));
+            } catch (NumberFormatException e) {
+                throw new BusinessException(ErrorCode.ARTICLE_NOT_FOUND);
+            }
+        });
     }
 
     // === Helper ===

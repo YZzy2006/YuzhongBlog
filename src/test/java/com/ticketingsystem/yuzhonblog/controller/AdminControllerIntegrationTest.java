@@ -83,6 +83,7 @@ class AdminControllerIntegrationTest {
         // Seed admin user
         AdminUser admin = new AdminUser();
         admin.setUsername("admin");
+        admin.setRole("super_admin");
         admin.setPasswordHash(passwordEncoder.encode("password123"));
 
         // Pre-generate JWT token for authenticated tests
@@ -112,7 +113,7 @@ class AdminControllerIntegrationTest {
         mockMvc.perform(post("/admin/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"admin\",\"password\":\"wrongpassword\"}"))
-                .andExpect(status().isOk())
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(1001))
                 .andExpect(jsonPath("$.message").value("用户名或密码错误"));
     }
@@ -122,7 +123,7 @@ class AdminControllerIntegrationTest {
         mockMvc.perform(post("/admin/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"username\":\"nonexistent\",\"password\":\"password123\"}"))
-                .andExpect(status().isOk())
+                .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(1001))
                 .andExpect(jsonPath("$.message").value("用户名或密码错误"));
     }
@@ -315,9 +316,9 @@ class AdminControllerIntegrationTest {
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value(200))
-                .andExpect(jsonPath("$.data").isArray())
-                .andExpect(jsonPath("$.data.length()").value(1))
-                .andExpect(jsonPath("$.data[0].name").value("Blog"));
+                .andExpect(jsonPath("$.data.content").isArray())
+                .andExpect(jsonPath("$.data.content.length()").value(1))
+                .andExpect(jsonPath("$.data.content[0].name").value("Blog"));
     }
 
     @Test
@@ -344,8 +345,8 @@ class AdminControllerIntegrationTest {
                         .header("Authorization", "Bearer " + adminToken)
                         .accept(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data").isArray())
-                .andExpect(jsonPath("$.data.length()").value(0));
+                .andExpect(jsonPath("$.data.content").isArray())
+                .andExpect(jsonPath("$.data.content.length()").value(0));
     }
 
     // =====================================================================
@@ -488,7 +489,7 @@ class AdminControllerIntegrationTest {
                         .header("Authorization", "Bearer " + adminToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\":\"Unique\",\"sortOrder\":1}"))
-                .andExpect(status().isOk())
+                .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value(400))
                 .andExpect(jsonPath("$.message").value("分类名称已存在"));
     }

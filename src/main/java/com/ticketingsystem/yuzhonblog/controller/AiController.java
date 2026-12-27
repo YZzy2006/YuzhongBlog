@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticketingsystem.yuzhonblog.common.ApiResponse;
 import com.ticketingsystem.yuzhonblog.dto.ai.AiChatRequest;
 import com.ticketingsystem.yuzhonblog.dto.ai.SmartSearchResult;
+import com.ticketingsystem.yuzhonblog.dto.game.GameSearchRequest;
+import com.ticketingsystem.yuzhonblog.dto.game.GameSearchResult;
+import com.ticketingsystem.yuzhonblog.service.GameSearchService;
 import com.ticketingsystem.yuzhonblog.common.ErrorCode;
 import com.ticketingsystem.yuzhonblog.service.AiService;
 import com.ticketingsystem.yuzhonblog.service.SensitiveWordFilter;
@@ -28,6 +31,7 @@ public class AiController {
     private final AiService aiService;
     private final SmartSearchService smartSearchService;
     private final SensitiveWordFilter sensitiveWordFilter;
+    private final GameSearchService gameSearchService;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     private static final String SYSTEM_PROMPT = """
@@ -116,6 +120,13 @@ public class AiController {
         String blocked = filterMessage(request);
         if (blocked != null) return ApiResponse.error(ErrorCode.BAD_REQUEST.getCode(), blocked);
         return ApiResponse.success(smartSearchService.parse(request.getMessage()));
+    }
+
+    @PostMapping("/search/games/parse")
+    public ApiResponse<GameSearchResult> parseGameSearch(@Valid @RequestBody GameSearchRequest request) {
+        String blocked = sensitiveWordFilter.check(request.message());
+        if (blocked != null) return ApiResponse.error(ErrorCode.BAD_REQUEST.getCode(), blocked);
+        return ApiResponse.success(gameSearchService.parse(request.message()));
     }
 
     // ==================== Pet Chat ====================

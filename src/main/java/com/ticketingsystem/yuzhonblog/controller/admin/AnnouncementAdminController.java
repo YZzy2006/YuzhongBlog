@@ -69,7 +69,7 @@ public class AnnouncementAdminController {
         return ApiResponse.success("Queued " + count + " announcements for translation");
     }
 
-    @PatchMapping("/{id}/toggle")
+    @RequestMapping(value = "/{id}/toggle", method = {RequestMethod.PATCH, RequestMethod.POST})
     @RequirePermission("announcement:manage")
     public ApiResponse<Void> toggleActive(@PathVariable Long id) {
         announcementService.toggleActive(id);

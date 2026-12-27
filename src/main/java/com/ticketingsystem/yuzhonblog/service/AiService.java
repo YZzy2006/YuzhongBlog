@@ -4,7 +4,7 @@ import com.ticketingsystem.yuzhonblog.common.BusinessException;
 import com.ticketingsystem.yuzhonblog.common.ErrorCode;
 import com.ticketingsystem.yuzhonblog.entity.AiConfigEntity;
 import com.ticketingsystem.yuzhonblog.util.AesUtil;
-import com.ticketingsystem.yuzhonblog.util.SsrfUtil;
+import com.ticketingsystem.yuzhonblog.security.AiEndpointValidator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.buffer.DataBuffer;
@@ -30,6 +30,7 @@ public class AiService {
 
     private final AiConfigService aiConfigService;
     private final AesUtil aesUtil;
+    private final AiEndpointValidator endpointValidator;
 
     private final WebClient webClient = WebClient.builder()
             .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(2 * 1024 * 1024))
@@ -334,6 +335,10 @@ public class AiService {
         }
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("model", config.model());
+        if (!isAnthropic && endpointValidator.isLocalOllama(config.baseUrl())) {
+            // Keep local development responsive and reserve the budget for visible output.
+            body.put("reasoning_effort", "none");
+        }
         int effectiveMaxTokens = maxTokensOverride != null && maxTokensOverride > 0
                 ? maxTokensOverride : config.maxTokens();
         body.put("max_tokens", effectiveMaxTokens);
@@ -359,7 +364,7 @@ public class AiService {
     private String buildUri(AiConfig config) {
         String base = config.baseUrl();
         try {
-            SsrfUtil.validateUrl(base);
+            endpointValidator.validate(base);
         } catch (IllegalArgumentException e) {
             throw new BusinessException(ErrorCode.BAD_REQUEST.getCode(), "AI Base URL 不合法");
         }

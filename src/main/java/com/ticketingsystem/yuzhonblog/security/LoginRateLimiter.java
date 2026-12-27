@@ -1,6 +1,7 @@
 package com.ticketingsystem.yuzhonblog.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticketingsystem.yuzhonblog.common.ApiResponse;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -11,7 +12,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Component
@@ -50,51 +50,26 @@ public class LoginRateLimiter extends OncePerRequestFilter {
         String clientIp = ipExtractor.extractClientIp(request);
         int maxAttempts = isRefreshEndpoint ? MAX_REFRESH_ATTEMPTS : MAX_LOGIN_ATTEMPTS;
 
-        // Atomic check-then-increment: use a loop with compute() to ensure
-        // the count is only incremented when the request is allowed through.
-        // Under contention, CAS retry ensures no request is unfairly rejected.
-        boolean allowed = false;
-        while (true) {
-            AttemptInfo[] holder = new AttemptInfo[1];
-            attempts.compute(clientIp, (key, existing) -> {
-                if (existing == null || System.currentTimeMillis() - existing.windowStart > WINDOW_MS) {
-                    AttemptInfo fresh = new AttemptInfo();
-                    fresh.count = 1;
-                    holder[0] = fresh;
-                    return fresh;
-                }
-                if (existing.count < maxAttempts) {
-                    existing.count++;
-                    holder[0] = existing;
-                    return existing;
-                }
-                // Over limit: do not increment, return as-is
-                holder[0] = existing;
-                return existing;
-            });
-
-            AttemptInfo info = holder[0];
-            if (info.count <= maxAttempts) {
-                allowed = true;
-                break;
+        // Decide and increment under the same per-IP lock. Rejected requests
+        // leave the counter at the limit, so the decision must be explicit.
+        boolean[] allowed = {false};
+        attempts.compute(clientIp, (key, existing) -> {
+            if (existing == null || System.currentTimeMillis() - existing.windowStart > WINDOW_MS) {
+                allowed[0] = true;
+                return new AttemptInfo();
             }
-
-            // Re-check: the entry might have been replaced by a window reset between
-            // our read and the compute. If the window has expired, retry with a fresh window.
-            if (System.currentTimeMillis() - info.windowStart > WINDOW_MS) {
-                continue; // window expired, retry
+            if (existing.count < maxAttempts) {
+                existing.count++;
+                allowed[0] = true;
             }
-            break; // genuinely over limit
-        }
+            return existing;
+        });
 
-        if (!allowed) {
+        if (!allowed[0]) {
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            MAPPER.writeValue(response.getWriter(), Map.of(
-                    "code", 429,
-                    "message", "请求过于频繁，请1分钟后再试",
-                    "data", (Object) null
-            ));
+            response.setContentType("application/json;charset=UTF-8");
+            MAPPER.writeValue(response.getWriter(),
+                    ApiResponse.error(429, "请求过于频繁，请1分钟后再试"));
             return;
         }
 

@@ -6,6 +6,8 @@ import com.ticketingsystem.yuzhonblog.dto.category.CategoryResponse;
 import com.ticketingsystem.yuzhonblog.entity.Category;
 import com.ticketingsystem.yuzhonblog.repository.ArticleRepository;
 import com.ticketingsystem.yuzhonblog.repository.CategoryRepository;
+import com.ticketingsystem.yuzhonblog.security.CurrentUserProvider;
+import com.ticketingsystem.yuzhonblog.entity.AdminUser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -30,8 +32,21 @@ class CategoryServiceTest {
     @Mock
     private SensitiveWordFilter sensitiveWordFilter;
 
+    @Mock
+    private CurrentUserProvider currentUserProvider;
+
     @InjectMocks
     private CategoryService categoryService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUpCurrentUser() {
+        AdminUser user = new AdminUser();
+        user.setId(1L);
+        user.setUsername("admin");
+        user.setRole("super_admin");
+        // Read-only cases do not query the authenticated user.
+        lenient().when(currentUserProvider.getCurrentUser()).thenReturn(user);
+    }
 
     // --- list ---
 

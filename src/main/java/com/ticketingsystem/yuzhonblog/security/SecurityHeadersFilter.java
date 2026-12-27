@@ -29,6 +29,13 @@ public class SecurityHeadersFilter extends OncePerRequestFilter {
         this.ossConfigService = ossConfigService;
     }
 
+    /** 订阅确认/退订页是独立 HTML，内含内联脚本（自查状态），不受站点 CSP 约束 */
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String uri = request.getRequestURI();
+        return uri.startsWith("/api/subscription/");
+    }
+
     private String getOssOrigin() {
         long now = System.currentTimeMillis();
         if (cachedOssOrigin != null && now < cacheExpiry) return cachedOssOrigin;

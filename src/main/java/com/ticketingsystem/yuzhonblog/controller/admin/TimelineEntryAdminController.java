@@ -47,7 +47,7 @@ public class TimelineEntryAdminController {
         return ApiResponse.success(timelineEntryService.update(id, request));
     }
 
-    @PatchMapping("/{id}/status")
+    @RequestMapping(value = "/{id}/status", method = {RequestMethod.PATCH, RequestMethod.POST})
     @RequirePermission("project:manage")
     public ApiResponse<TimelineEntryResponse> toggleStatus(@PathVariable Long id) {
         return ApiResponse.success(timelineEntryService.toggleStatus(id));

@@ -50,7 +50,7 @@ public class ArticleAdminController {
         return ApiResponse.success(articleService.update(id, request));
     }
 
-    @PatchMapping("/{id}/status")
+    @RequestMapping(value = "/{id}/status", method = {RequestMethod.PATCH, RequestMethod.POST})
     @RequirePermission("article:publish")
     public ApiResponse<Void> updateStatus(@PathVariable Long id,
                                           @RequestParam Integer status) {
@@ -58,7 +58,7 @@ public class ArticleAdminController {
         return ApiResponse.success();
     }
 
-    @PatchMapping("/{id}/top")
+    @RequestMapping(value = "/{id}/top", method = {RequestMethod.PATCH, RequestMethod.POST})
     @RequirePermission("article:edit")
     public ApiResponse<Void> updateTop(@PathVariable Long id,
                                        @RequestParam Integer isTop) {
@@ -66,7 +66,7 @@ public class ArticleAdminController {
         return ApiResponse.success();
     }
 
-    @PatchMapping("/{id}/featured")
+    @RequestMapping(value = "/{id}/featured", method = {RequestMethod.PATCH, RequestMethod.POST})
     @RequirePermission("article:edit")
     public ApiResponse<Void> updateFeatured(@PathVariable Long id,
                                             @RequestParam Integer isFeatured) {

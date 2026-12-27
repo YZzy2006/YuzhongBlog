@@ -155,6 +155,26 @@ public class OssService {
         }
     }
 
+    public boolean isConfigured(){return ossConfigService.isConfigured();}
+    private static String steamCoverKey(long id){if(id<1||id>Integer.MAX_VALUE)throw new IllegalArgumentException("Invalid Steam AppID");return "game-covers/steam/"+id+".jpg";}
+    public String findSteamCover(long id){
+        String key=steamCoverKey(id);OSS client=ossConfigService.getOssClient();if(client==null)throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED);
+        try{ObjectMetadata metadata=client.getObjectMetadata(ossConfigService.getBucketName(),key);return steamCoverUrl(key,metadata.getETag());}
+        catch(OSSException e){if(Set.of("NoSuchKey","NoSuchObject","NotFound").contains(e.getErrorCode()))return null;throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED);}
+    }
+    public String storeSteamCover(long id,byte[] content,String contentType){
+        if(content==null||content.length>MAX_FILE_SIZE||!Set.of("image/jpeg","image/png").contains(contentType))throw new BusinessException(ErrorCode.FILE_TYPE_NOT_ALLOWED);
+        String key=steamCoverKey(id);OSS client=ossConfigService.getOssClient();if(client==null)throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED);
+        try(InputStream input=new java.io.ByteArrayInputStream(content)){
+            ObjectMetadata metadata=new ObjectMetadata();metadata.setContentType(contentType);metadata.setContentLength(content.length);metadata.setCacheControl("public, max-age=2592000");
+            var uploaded=client.putObject(ossConfigService.getBucketName(),key,input,metadata);client.setObjectAcl(ossConfigService.getBucketName(),key,CannedAccessControlList.PublicRead);return steamCoverUrl(key,uploaded.getETag());
+        }catch(Exception e){throw new BusinessException(ErrorCode.FILE_UPLOAD_FAILED);}
+    }
+    private String steamCoverUrl(String key,String etag){
+        String domain=ossConfigService.getCustomDomain();String base=domain!=null&&!domain.isBlank()?domain:"https://"+ossConfigService.getBucketName()+"."+ossConfigService.getEndpoint();
+        if(base.endsWith("/"))base=base.substring(0,base.length()-1);String version=etag==null?"stored":java.net.URLEncoder.encode(etag,java.nio.charset.StandardCharsets.UTF_8);return base+"/"+key+"?v="+version;
+    }
+
     public void deleteFile(String url) {
         if (url == null || url.isEmpty()) return;
 
@@ -204,8 +224,8 @@ public class OssService {
         }
         // Validate magic bytes to prevent Content-Type spoofing
         try (InputStream is = file.getInputStream()) {
-            byte[] header = new byte[8];
-            int read = is.read(header);
+            byte[] header = new byte[12];
+            int read = is.readNBytes(header, 0, header.length);
             if (read < 4 || !isImageMagicBytes(header, read)) {
                 throw new BusinessException(ErrorCode.FILE_TYPE_NOT_ALLOWED);
             }
@@ -252,8 +272,8 @@ public class OssService {
         // GIF: 47 49 46 38
         if (header[0] == 0x47 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x38) return true;
         // WebP: RIFF....WEBP
-        if (len >= 8 && header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46
-                && header[4] == 0x57 && header[5] == 0x45 && header[6] == 0x42 && header[7] == 0x50) return true;
+        if (len >= 12 && header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46
+                && header[8] == 0x57 && header[9] == 0x45 && header[10] == 0x42 && header[11] == 0x50) return true;
         return false;
     }
 

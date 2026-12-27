@@ -8,9 +8,13 @@ import com.ticketingsystem.yuzhonblog.dto.article.ArticleResponse;
 import com.ticketingsystem.yuzhonblog.entity.Article;
 import com.ticketingsystem.yuzhonblog.entity.Category;
 import com.ticketingsystem.yuzhonblog.repository.ArticleRepository;
+import com.ticketingsystem.yuzhonblog.repository.ArticleLikeRepository;
 import com.ticketingsystem.yuzhonblog.repository.ArticleTagRepository;
 import com.ticketingsystem.yuzhonblog.repository.CategoryRepository;
 import com.ticketingsystem.yuzhonblog.repository.TagRepository;
+import com.ticketingsystem.yuzhonblog.security.CurrentUserProvider;
+import com.ticketingsystem.yuzhonblog.util.HtmlSanitizer;
+import com.ticketingsystem.yuzhonblog.entity.AdminUser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -40,14 +44,32 @@ class ArticleServiceTest {
     @Mock
     private ArticleTagRepository articleTagRepository;
     @Mock
+    private ArticleLikeRepository articleLikeRepository;
+    @Mock
     private OssService ossService;
     @Mock
     private SensitiveWordFilter sensitiveWordFilter;
     @Mock
     private ContentReviewHelper contentReviewHelper;
 
+    @Mock
+    private CurrentUserProvider currentUserProvider;
+
+    @org.mockito.Spy
+    private HtmlSanitizer htmlSanitizer = new HtmlSanitizer();
+
     @InjectMocks
     private ArticleService articleService;
+
+    @org.junit.jupiter.api.BeforeEach
+    void setUpCurrentUser() {
+        AdminUser user = new AdminUser();
+        user.setId(1L);
+        user.setUsername("admin");
+        user.setRole("super_admin");
+        // Read-only cases do not query the authenticated user.
+        lenient().when(currentUserProvider.getCurrentUser()).thenReturn(user);
+    }
 
     // --- getPublishedList ---
 
@@ -200,6 +222,7 @@ class ArticleServiceTest {
 
         // then
         verify(articleTagRepository).deleteByArticleId(1L);
+        verify(articleLikeRepository).deleteByArticleId(1L);
         verify(articleRepository).deleteById(1L);
     }
 
